@@ -1,0 +1,38 @@
+# Secrets and API keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+credentials.json
+
+# Dependencies
+node_modules/
+
+# Build output and generated files
+dist/
+build/
+out/
+.next/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Local tooling
+.vercel/
+.netlify/
+.claude/settings.local.json
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS and editor
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Raw feed recordings
+captures/
