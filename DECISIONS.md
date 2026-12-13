@@ -17,3 +17,12 @@ Each entry: what we chose, what we rejected, and why.
 13. **Axis times.** Chose: UTC, labelled. Rejected: the viewer's local time. Why: the same on every machine.
 14. **Tests.** Chose: Node's test runner, loaded through `tsx` (already installed). Rejected: a test framework. Why: no new dependencies.
 15. **Pinned view.** Chose: scroll by the amount the latest candle moved, only if it was in view. Rejected: jumping to the newest candle. Why: keeps the user's zoom and position.
+16. **Upstream connection.** Chose: the server holds one Twelve Data WebSocket and relays it to every browser. Rejected: one per browser, or browsers connecting directly. Why: respects the plan's connection limit and keeps the key on the server.
+17. **Reconnect.** Chose: doubling waits from 1s to a 30s cap, minus up to 30% random jitter. Rejected: a fixed interval. Why: does not hammer the feed, and clients don't all return at the same instant.
+18. **Backfill after reconnect.** Chose: re-fetch the missed minutes and send them before the held ticks; `ingest` treats them as `backfilled`. Rejected: leaving a hole, or sending history as normal candles. Why: normal candles older than the latest are rejected as out-of-order.
+19. **Browser ordering.** Chose: hold ticks until history is loaded; the server replays the last 2 minutes of ticks to new browsers. Rejected: applying ticks at once. Why: the 60s cache would otherwise leave a one-minute hole.
+20. **LIVE badge.** Chose: LIVE only if a tick arrived in the last 15s; connected but quiet shows OFFLINE. Rejected: LIVE whenever the socket is open. Why: an open socket does not prove prices are arriving.
+21. **Production vs dev server.** Chose: `server/index.ts` (`npm start`) for the built page; dev mounts the same handlers inside Vite. Rejected: two separate implementations. Why: same behaviour, one command each.
+22. **History size.** Chose: 5000 one-minute candles (about 3.5 days), still one credit. Rejected: 500. Why: 1h and 1D would have almost nothing to show. Replaces the 500 in entry 11.
+23. **First partial bucket.** Chose: hide a first 5m to 1D candle that starts before the data does. Rejected: showing it. Why: its open and range would be wrong.
+24. **`ws` and `tsx`.** Chose: both are server dependencies. Rejected: hand-written WebSocket code, or a separate server compile step. Why: the core still has zero runtime dependencies.

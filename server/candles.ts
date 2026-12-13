@@ -6,6 +6,9 @@ const INTERVALS: Record<string, number> = { '1min': 60_000 };
 const CACHE_MS = 60_000;
 const MAX_ENTRIES = 20;
 
+// Enough 1-minute candles for the bigger timeframes (about 3.5 days). Still one API credit.
+export const HISTORY_SIZE = 5000;
+
 export interface CandleResponse {
   symbol: string;
   interval: string;
@@ -13,18 +16,23 @@ export interface CandleResponse {
   candles: Candle[];
 }
 
+/** Asks Twelve Data for history. The key goes in a header, never in the address. */
+export async function fetchCandles(key: string, symbol: string, interval: string, size: number, fetcher: typeof fetch = fetch) {
+  const url = new URL('https://api.twelvedata.com/time_series');
+  url.search = new URLSearchParams({ symbol, interval, outputsize: String(size), timezone: 'UTC' }).toString();
+  const response = await fetcher(url, {
+    headers: { Authorization: `apikey ${key}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  return parseTimeSeries(await response.json());
+}
+
 /** GET /api/candles?symbol=BTC/USD&interval=1min, cached so we don't burn API credits. */
 export function createCandlesHandler(getKey: () => string, fetcher: typeof fetch = fetch, now = Date.now) {
   const cache = new Map<string, { at: number; result: Promise<CandleResponse> }>();
 
   async function load(symbol: string, interval: string): Promise<CandleResponse> {
-    const url = new URL('https://api.twelvedata.com/time_series');
-    url.search = new URLSearchParams({ symbol, interval, outputsize: '500', timezone: 'UTC' }).toString();
-    const response = await fetcher(url, {
-      headers: { Authorization: `apikey ${getKey()}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    const candles = parseTimeSeries(await response.json());
+    const candles = await fetchCandles(getKey(), symbol, interval, HISTORY_SIZE, fetcher);
     return { symbol, interval, intervalMs: INTERVALS[interval], candles };
   }
 

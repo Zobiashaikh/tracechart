@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "lib": ["ES2022"], "types": [] },
-  "include": ["core/model", "core/scale", "core/view", "adapters"]
+  "include": ["core/model", "core/scale", "core/view", "core/live", "adapters"]
 }

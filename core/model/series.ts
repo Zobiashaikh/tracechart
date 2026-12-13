@@ -58,12 +58,32 @@ export function ingest(series: Series, update: Update): Outcome {
   const { candles, intervalMs } = series;
   const latest = candles[candles.length - 1];
 
-  if (update.kind === 'candle' && !isValidCandle(update.candle)) return outcome('invalid', update.candle.time);
+  if ((update.kind === 'candle' || update.kind === 'backfill') && !isValidCandle(update.candle)) {
+    return outcome('invalid', update.candle.time);
+  }
   if (update.kind === 'tick' && !(Number.isFinite(update.time) && Number.isFinite(update.price))) {
     return outcome('invalid', update.time);
   }
 
-  const time = bucketStart(update.kind === 'candle' ? update.candle.time : update.time, intervalMs);
+  const time = bucketStart(update.kind === 'tick' ? update.time : update.candle.time, intervalMs);
+
+  if (update.kind === 'backfill' && latest && time <= latest.time) {
+    const index = lowerBound(candles, time);
+    const stored = candles[index];
+    const next = { ...update.candle, time };
+    if (stored.time !== time) {
+      candles.splice(index, 0, next);
+      return outcome('backfilled', time);
+    }
+    // The newest candle may already hold live prices that history has not seen yet.
+    if (stored === latest) {
+      next.high = Math.max(next.high, stored.high);
+      next.low = Math.min(next.low, stored.low);
+    }
+    if (sameData(stored, next)) return outcome('unchanged', time);
+    candles[index] = next;
+    return outcome('backfilled', time);
+  }
 
   if (latest && time < latest.time) {
     const stored = candles[lowerBound(candles, time)];

@@ -10,12 +10,20 @@
       header { display: flex; gap: 16px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid #2c3340; }
       h1 { margin: 0; font-size: 16px; }
       #status { color: #9aa4b5; }
+      #badge { font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 4px; background: #5b2a2a; }
+      #badge[data-state='LIVE'] { background: #12655b; }
+      #badge[data-state='RECONNECTING'] { background: #7a5a12; }
+      #timeframes { display: flex; gap: 4px; }
+      button { background: #1d222c; color: #9aa4b5; border: 1px solid #2c3340; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+      button[aria-pressed='true'] { background: #2962ff; border-color: #2962ff; color: #fff; font-weight: 600; }
       #chart { flex: 1; min-height: 0; overflow: hidden; }
     </style>
   </head>
   <body>
     <header>
       <h1>TraceChart</h1>
+      <span id="badge" data-state="RECONNECTING">RECONNECTING</span>
+      <nav id="timeframes" aria-label="Timeframe"></nav>
       <span id="status">Loading...</span>
     </header>
     <div id="chart"></div>

@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 
 /** Reads the key from .env: either a bare line or TWELVEDATA_API_KEY=... . Never log the result. */
 export function readKey(): string {
+  // A hosting service can provide the key as an environment variable instead of .env.
+  const fromEnvironment = process.env.TWELVEDATA_API_KEY?.trim();
+  if (fromEnvironment) return fromEnvironment;
   const lines = readFileSync('.env', 'utf8')
     .replace(/^﻿/, '')
     .split(/\r?\n/)

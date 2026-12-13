@@ -11,6 +11,8 @@ export interface Candle {
 export type Update =
   | { kind: 'candle'; candle: Candle }
   | { kind: 'tick'; time: number; price: number }
+  /** A candle re-fetched from history. It may fill a hole or correct an older candle. */
+  | { kind: 'backfill'; candle: Candle }
   | { kind: 'disconnect'; time: number }
   | { kind: 'reconnect'; time: number };
 
@@ -22,6 +24,8 @@ export type OutcomeKind =
   | 'out_of_order'
   | 'discontinuity' // stored, but there is a gap before it
   | 'invalid'
+  | 'backfilled' // history filled a hole or corrected a candle
+  | 'unchanged' // history agrees with what we already have
   | 'disconnect'
   | 'reconnect';
 

@@ -30,3 +30,30 @@ export function parsePriceMessage(message: unknown): Update | null {
   if (data?.event !== 'price') return null;
   return { kind: 'tick', time: num(data.timestamp) * 1000, price: num(data.price) };
 }
+
+export type UpstreamMessage =
+  | { kind: 'tick'; time: number; price: number } // time in epoch seconds
+  | { kind: 'subscribed'; ok: boolean }
+  | { kind: 'heartbeat' }
+  | { kind: 'ignored' };
+
+/** Reads one raw WebSocket message. Never throws. */
+export function parseUpstream(raw: string, symbol: string): UpstreamMessage {
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(raw) ?? {};
+  } catch {
+    return { kind: 'ignored' };
+  }
+  if (data.event === 'heartbeat') return { kind: 'heartbeat' };
+  if (data.event === 'subscribe-status') {
+    const success = Array.isArray(data.success) ? data.success : [];
+    return { kind: 'subscribed', ok: success.some((item) => item?.symbol === symbol) };
+  }
+  const time = num(data.timestamp);
+  const price = num(data.price);
+  if (data.event !== 'price' || data.symbol !== symbol || !Number.isFinite(time) || !Number.isFinite(price)) {
+    return { kind: 'ignored' };
+  }
+  return { kind: 'tick', time, price };
+}

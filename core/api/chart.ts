@@ -1,6 +1,6 @@
 import { attachInput } from '../input/pointer';
 import { combineCandles, MINUTE } from '../model/combine';
-import { createSeries, ingest } from '../model/series';
+import { bucketStart, createSeries, ingest, lowerBound } from '../model/series';
 import type { Candle, Outcome, Update } from '../model/types';
 import { createCanvasRenderer } from '../render/canvas';
 import { AXIS_RIGHT, type Frame } from '../render/renderer';
@@ -18,6 +18,10 @@ export interface ChartOptions {
 export interface Chart {
   setHistory(candles: readonly Candle[]): void;
   pushUpdate(update: Update): Outcome;
+  /** Merges re-fetched history without resetting the view. */
+  backfill(candles: readonly Candle[]): void;
+  /** Start time of the newest base candle. */
+  latestTime(): number | undefined;
   setTimeframe(intervalMs: number): void;
   resize(): void;
   destroy(): void;
@@ -96,11 +100,31 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
 
   // The latest candle time before the data changed, so a pinned view can scroll by the difference.
   let lastSeen: number | undefined;
-  const changed = () => {
-    candles = intervalMs === baseIntervalMs ? base.candles : combineCandles(base.candles, intervalMs);
+  const combineAll = () => {
+    if (intervalMs === baseIntervalMs) return base.candles;
+    const combined = combineCandles(base.candles, intervalMs);
+    // If the data starts part-way through the first bucket, that candle would be misleading.
+    const startsMidBucket = base.candles[0]?.time !== combined[0]?.time;
+    return combined.length > 1 && startsMidBucket ? combined.slice(1) : combined;
+  };
+
+  // A live price only changes the newest bucket, so only that one is rebuilt.
+  const combineLatest = () => {
+    const newest = base.candles[base.candles.length - 1];
+    const start = lowerBound(base.candles, bucketStart(newest.time, intervalMs));
+    const [bucket] = combineCandles(base.candles.slice(start), intervalMs);
+    if (candles[candles.length - 1]?.time === bucket.time) candles[candles.length - 1] = bucket;
+    else candles.push(bucket);
+  };
+
+  const changed = (latestOnly = false) => {
+    if (latestOnly && intervalMs !== baseIntervalMs && candles.length) combineLatest();
+    else candles = combineAll();
     const data = bounds();
     if (!data) view = null;
-    else if (!view || lastSeen === undefined) view = latestView(data, visibleCandles);
+    else if (!view || lastSeen === undefined) {
+      view = latestView(data, Math.min(visibleCandles, Math.max(30, candles.length)));
+    }
     else view = follow(view, lastSeen, data);
     lastSeen = data?.last;
     invalidate();
@@ -123,10 +147,22 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       const result = ingest(base, update);
       options.onOutcome?.(result);
       if (!destroyed && (result.kind === 'accepted' || result.kind === 'revised' || result.kind === 'discontinuity')) {
+        changed(true);
+      } else if (!destroyed && result.kind === 'backfilled') {
         changed();
       }
       return result;
     },
+    backfill(history) {
+      if (destroyed) return;
+      for (const candle of [...history].sort((a, b) => a.time - b.time)) {
+        // Not inside `onOutcome?.(...)`: without a listener that would skip the ingest itself.
+        const result = ingest(base, { kind: 'backfill', candle });
+        options.onOutcome?.(result);
+      }
+      changed();
+    },
+    latestTime: () => base.candles[base.candles.length - 1]?.time,
     setTimeframe(nextIntervalMs) {
       if (destroyed || nextIntervalMs % baseIntervalMs !== 0 || nextIntervalMs <= 0) return;
       intervalMs = nextIntervalMs;
