@@ -122,6 +122,41 @@
       [data-theme='light'] #panels .tc-json { background: #f5f6f8; }
       [data-theme='light'] .mark stop { stop-color: #2563eb; }
       html { scroll-behavior: smooth; }
+      .hero { position: relative; min-height: 100vh; display: flex; flex-direction: column; margin: -14px -18px 0; padding: 14px 18px 24px; overflow: hidden; isolation: isolate; }
+      .hero-bg, .hero-bg::before, .hero-bg::after { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+      .hero-bg { background: linear-gradient(180deg, #07050a, #1a1020 70%, transparent); }
+      .hero-bg::before { content: ''; inset: -15%; background: radial-gradient(35% 30% at 70% 55%, rgba(150, 90, 230, 0.35), transparent 70%), radial-gradient(30% 28% at 30% 70%, rgba(70, 110, 255, 0.25), transparent 70%); filter: blur(30px); animation: drift 34s ease-in-out infinite alternate; }
+      .hero-bg::after { content: ''; inset: 30% -10% 0; background-image: radial-gradient(rgba(205, 170, 255, 0.55) 1.2px, transparent 1.6px); background-size: 14px 14px;
+        -webkit-mask-image: radial-gradient(120% 60% at 50% 100%, #000 30%, transparent 62%), linear-gradient(transparent, #000 40%); mask-image: radial-gradient(120% 60% at 50% 100%, #000 30%, transparent 62%);
+        transform-origin: 50% 100%; animation: wave 38s ease-in-out infinite alternate; }
+      @keyframes wave { from { transform: skewY(-4deg) translateX(-3%); } to { transform: skewY(4deg) translateX(3%); } }
+      [data-theme='light'] .hero-bg { background: linear-gradient(180deg, #ffffff, #e6f2fd 75%, transparent); }
+      [data-theme='light'] .hero-bg::before { background: radial-gradient(35% 30% at 70% 55%, rgba(37, 99, 235, 0.22), transparent 70%), radial-gradient(30% 28% at 30% 70%, rgba(20, 184, 166, 0.22), transparent 70%); }
+      [data-theme='light'] .hero-bg::after { background-image: radial-gradient(rgba(37, 99, 235, 0.35) 1.2px, transparent 1.6px); }
+      .topbar { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
+      .brand { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 17px; }
+      .topright { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+      .pill { display: inline-flex; align-items: center; min-height: 32px; padding: 5px 13px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); text-decoration: none; font-size: 13px; }
+      .hero-body { margin: auto 0; max-width: 760px; padding: 40px 0; }
+      .hero-title { margin: 0; font-size: clamp(40px, 8vw, 76px); line-height: 1.02; letter-spacing: -0.02em; }
+      .hero-title span { display: block; color: var(--accent); font-size: 0.5em; font-weight: 600; margin-top: 10px; }
+      .hero-text { color: var(--muted); font-size: 17px; line-height: 1.55; max-width: 620px; }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 34px; }
+      .cta { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 600; }
+      .cta.primary { background: var(--accent); border-color: var(--accent); color: #120d14; }
+      [data-theme='light'] .cta.primary { color: #ffffff; }
+      .stats { display: flex; flex-wrap: wrap; gap: 18px 40px; margin: 0; }
+      .stats dd { margin: 0; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .stats dt { order: 2; color: var(--muted); font-size: 13px; }
+      .stats div { display: flex; flex-direction: column-reverse; }
+      .chevron { align-self: center; color: var(--muted); text-decoration: none; font-size: 26px; line-height: 1; padding: 6px 12px; animation: bob 2.4s ease-in-out infinite; }
+      @keyframes bob { 50% { transform: translateY(5px); } }
+      .dash { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 8px; }
+      .dash-title { margin: 0 auto 0 0; font-size: 20px; }
+      .dash-title span { color: var(--muted); font-weight: 500; }
+      @media (min-width: 761px) { .dash main { height: calc(100vh - 110px); min-height: 620px; flex: none; } }
+      @media (max-width: 760px) { .hero { margin: -10px -10px 0; padding: 10px; } .topright { margin-left: 0; } .pill, .topnav a, .cta { min-height: 40px; } .stats dd { font-size: 24px; } }
+      @media (prefers-reduced-motion: reduce) { .hero-bg::before, .hero-bg::after, .chevron { animation: none; } }
       .topnav { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
       .topnav a { color: var(--muted); text-decoration: none; padding: 6px 2px; }
       .topnav a:hover { color: var(--text); }
@@ -162,17 +197,36 @@
     </style>
   </head>
   <body>
-    <header>
-      <div class="title">
-        <h1><svg class="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="tcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7a6e8"/><stop offset="1" stop-color="#b78bd0"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tcg)"/><rect x="6" y="9" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="7.5" y="6" width="1" height="15" fill="#0f7a6f"/><rect x="12" y="11" width="4" height="8" rx="1" fill="#c62f2c"/><rect x="13.5" y="8" width="1" height="14" fill="#c62f2c"/><rect x="18" y="7" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="19.5" y="4" width="1" height="15" fill="#0f7a6f"/></svg> TraceChart <span>· BTC/USD</span></h1>
-        <nav class="topnav" aria-label="Page">
-          <a href="#chart-card">Chart</a><a href="#how">How it works</a><a href="#agents">For agents</a><a href="#limits">Limits</a>
-        </nav>
-        <p class="tagline">A market chart that shows its work. Live BTC/USD, with every feed problem made visible.</p>
+    <div class="hero" id="top">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="topbar">
+        <a class="brand" href="#top"><svg class="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="tcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7a6e8"/><stop offset="1" stop-color="#b78bd0"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tcg)"/><rect x="6" y="9" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="7.5" y="6" width="1" height="15" fill="#0f7a6f"/><rect x="12" y="11" width="4" height="8" rx="1" fill="#c62f2c"/><rect x="13.5" y="8" width="1" height="14" fill="#c62f2c"/><rect x="18" y="7" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="19.5" y="4" width="1" height="15" fill="#0f7a6f"/></svg><span>TraceChart</span></a>
+        <nav class="topnav" aria-label="Page"><a href="#chart-section">Chart</a><a href="#how">How it works</a><a href="#agents">For agents</a><a href="#limits">Limits</a></nav>
+        <div class="topright">
+          <button id="theme" type="button" aria-pressed="false"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></svg><span>Light mode</span></button>
+          <a class="pill" href="https://github.com/Zobiashaikh/tracechart"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4-4 4 4 4M11 4l4 4-4 4"/></svg>GitHub</a>
+        </div>
       </div>
+      <div class="hero-body">
+        <h1 class="hero-title">TraceChart<span>a market chart that shows its work</span></h1>
+        <p class="hero-text">Live BTC/USD, built from scratch. Every duplicate, gap and disconnect in the feed is made visible, and every view can be handed to an AI agent as exact JSON.</p>
+        <div class="hero-actions">
+          <a class="cta primary" href="#chart-section">View the live chart</a>
+          <a class="cta" href="#how">How it works</a>
+        </div>
+        <dl class="stats">
+          <div><dt>Timeframes</dt><dd>1s to 1D</dd></div>
+          <div><dt>Kinds of feed problems detected</dt><dd>6</dd></div>
+          <div><dt>Listeners left after destroy()</dt><dd>0</dd></div>
+        </dl>
+      </div>
+      <a class="chevron" href="#chart-section" aria-label="Scroll to the live chart">⌄</a>
+    </div>
+    <section id="chart-section" class="dash" aria-label="Live chart">
+    <header>
+      <h2 class="dash-title">Live chart <span>· BTC/USD</span></h2>
       <span class="live-dot" aria-hidden="true"></span>
       <span id="badge" data-state="RECONNECTING">RECONNECTING</span>
-      <button id="theme" type="button" aria-pressed="false"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></svg><span>Light mode</span></button>
       <button id="replay" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M13 4 9 8l4 4"/></svg><span>Replay</span></button>
       <button id="destroy-proof" type="button" title="Destroys the chart, counts what is still active, then rebuilds it"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.8 3.8v3.6c0 3 2.2 5.6 5.2 6.8 3-1.2 5.2-3.8 5.2-6.8V3.8Z"/><path d="m5.6 8 1.7 1.7 3.2-3.4"/></svg>Destroy proof</button>
     </header>
@@ -208,6 +262,7 @@
       </section>
       <div id="panels"></div>
     </main>
+    </section>
     <section class="section" id="how" aria-labelledby="how-title">
       <h2 id="how-title">How it works</h2>
       <div class="cards3">
@@ -231,7 +286,7 @@
         <pre class="code" id="curl">curl "https://tracechart-production.up.railway.app/api/chart-context?symbol=BTC/USD&amp;interval=1min"</pre>
         <div class="row">
           <button type="button" onclick="navigator.clipboard?.writeText(document.getElementById('curl').textContent).then(() => (this.textContent = 'Copied'))">Copy</button>
-          <a href="/llms.txt">/llms.txt</a><a href="/openapi.json">/openapi.json</a><a href="https://github.com/Zobiashaikh/tracechart/blob/main/API.md">API.md</a>
+          
         </div>
       </div>
     </section>
@@ -241,13 +296,8 @@
     </section>
     <div id="summary-live" class="sr-only" aria-live="polite"></div>
     <footer>
-      <svg class="mark" width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="tcg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7a6e8"/><stop offset="1" stop-color="#b78bd0"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tcg2)"/><rect x="6" y="9" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="7.5" y="6" width="1" height="15" fill="#0f7a6f"/><rect x="12" y="11" width="4" height="8" rx="1" fill="#c62f2c"/><rect x="13.5" y="8" width="1" height="14" fill="#c62f2c"/><rect x="18" y="7" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="19.5" y="4" width="1" height="15" fill="#0f7a6f"/></svg>
-      <a href="https://github.com/Zobiashaikh/tracechart"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4-4 4 4 4M11 4l4 4-4 4"/></svg> GitHub</a>
-      <a href="https://github.com/Zobiashaikh/tracechart/blob/main/README.md">README</a>
-      <a href="https://github.com/Zobiashaikh/tracechart/blob/main/API.md">API.md</a>
-      <a href="https://github.com/Zobiashaikh/tracechart/blob/main/DECISIONS.md">DECISIONS.md</a>
-      <a href="/llms.txt">/llms.txt</a>
-      <a href="/openapi.json">/openapi.json</a>
+      <svg class="mark" width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="tcg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7a6e8"/><stop offset="1" stop-color="#b78bd0"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tcg3)"/><rect x="6" y="9" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="7.5" y="6" width="1" height="15" fill="#0f7a6f"/><rect x="12" y="11" width="4" height="8" rx="1" fill="#c62f2c"/><rect x="13.5" y="8" width="1" height="14" fill="#c62f2c"/><rect x="18" y="7" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="19.5" y="4" width="1" height="15" fill="#0f7a6f"/></svg>
+      <a href="https://github.com/Zobiashaikh/tracechart">GitHub</a>
       <span>Built for the Twelve Data hackathon, 2026</span>
     </footer>
     <script type="module" src="./main.ts"></script>
