@@ -1,4 +1,6 @@
-import { createChart } from '../core/api/chart';
+// Installed first: the "Destroy proof" button counts what the chart leaves behind (demo only, never in core).
+import { installInstrument, type ActiveCounts } from './instrument';
+import { createChart, type Chart } from '../core/api/chart';
 import { backoffDelay } from '../core/live/backoff';
 import { createReplay, type Fault } from '../core/live/replay';
 import { createLiveSession } from '../core/live/session';
@@ -12,6 +14,11 @@ const badge = element('#badge');
 const banner = element('#replay-banner');
 const replayButton = element<HTMLButtonElement>('#replay');
 const faults = element('#faults');
+const chartHost = element('#chart');
+const proofButton = element<HTMLButtonElement>('#destroy-proof');
+const proofLine = element('#proof');
+const probe = installInstrument();
+const baseline = probe.counts(); // the page before any chart exists
 
 async function fetchCandles(limit?: number) {
   const response = await fetch(`/api/candles?symbol=BTC/USD&interval=1min${limit ? `&limit=${limit}` : ''}`, {
@@ -22,19 +29,32 @@ async function fetchCandles(limit?: number) {
   return body.candles;
 }
 
-const chart = createChart(element('#chart'));
-const session = createLiveSession({
-  chart,
-  loadHistory: () => fetchCandles(),
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  now: Date.now,
-  onHistory(error) {
-    if (mode === 'live') {
-      historyError = error;
-      showStatus();
-    }
-  },
-});
+const waits = new Set<number>(); // the session's retry waits, so a teardown can cancel them
+let chart: Chart;
+let session: ReturnType<typeof createLiveSession>;
+function build() {
+  chart = createChart(chartHost);
+  session = createLiveSession({
+    chart,
+    loadHistory: () => fetchCandles(),
+    wait: (ms) =>
+      new Promise((resolve) => {
+        const id = window.setTimeout(() => {
+          waits.delete(id);
+          resolve(undefined);
+        }, ms);
+        waits.add(id);
+      }),
+    now: Date.now,
+    onHistory(error) {
+      if (mode === 'live') {
+        historyError = error;
+        showStatus();
+      }
+    },
+  });
+}
+build();
 
 let mode: 'live' | 'replay' = 'live';
 let historyError: string | null = null;
@@ -153,11 +173,13 @@ for (const button of faults.querySelectorAll<HTMLButtonElement>('button[data-fau
   };
 }
 
-const ticker = window.setInterval(() => {
-  // Our server sends something every 10 seconds; long silence means the connection is dead.
-  if (mode === 'live' && socket && Date.now() - lastMessageAt > 30_000) drop();
-  showBadge();
-}, 1000);
+const startTicker = () =>
+  window.setInterval(() => {
+    // Our server sends something every 10 seconds; long silence means the connection is dead.
+    if (mode === 'live' && socket && Date.now() - lastMessageAt > 30_000) drop();
+    showBadge();
+  }, 1000);
+let ticker = startTicker();
 
 const buttons = element('#timeframes');
 const timeframeButtons = new Map<number, HTMLButtonElement>();
@@ -185,11 +207,53 @@ selectTimeframe(TIMEFRAMES['1m']);
 connect();
 showBadge();
 
-import.meta.hot?.dispose(() => {
+/** Stops everything the demo itself runs around the chart (socket, ticker, replay, waits). */
+function pauseDemo() {
   clearInterval(ticker);
   stopReplay();
   session.stop();
   closeLive();
+  for (const id of waits) clearTimeout(id);
+  waits.clear();
+}
+
+// ---- Destroy proof: destroy the chart, show what is still active, then rebuild and reconnect ----
+const chartOnly = (counts: ActiveCounts) =>
+  Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, value - baseline[key as keyof ActiveCounts]])) as unknown as ActiveCounts;
+const describe = (c: ActiveCounts, nodes: number) =>
+  `listeners ${c.listeners}, timers ${c.timers + c.intervals}, frames ${c.frames}, observers ${c.observers}, nodes ${nodes}`;
+
+proofButton.onclick = () => {
+  if (mode === 'replay') {
+    stopReplay();
+    mode = 'live';
+    document.body.classList.remove('replaying');
+    replayButton.textContent = 'Replay';
+    arrivalButton.disabled = false;
+  }
+  pauseDemo();
+  const before = chartOnly(probe.counts());
+  const beforeNodes = chartHost.getElementsByTagName('*').length;
+  chart.destroy();
+  const after = chartOnly(probe.counts());
+  const afterNodes = chartHost.getElementsByTagName('*').length;
+  const clean = Object.values(after).every((value) => value === 0) && afterNodes === 0;
+  proofLine.textContent = `After destroy(): ${describe(after, afterNodes)} ${clean ? '✓' : '✗'} (before: ${describe(before, beforeNodes)})`;
+  proofLine.dataset.ok = String(clean);
+
+  // Rebuild and go live again.
+  build();
+  historyError = null;
+  selectTimeframe(activeInterval);
+  ticker = startTicker();
+  attempt = 0;
+  connect();
+  showStatus();
+  showBadge();
+};
+
+import.meta.hot?.dispose(() => {
+  pauseDemo();
   buttons.replaceChildren();
   chart.destroy();
 });

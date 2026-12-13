@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TraceChart destroy() proof</title>
+    <style>
+      html, body { margin: 0; background: #0f1218; }
+      #host { width: 900px; height: 500px; }
+    </style>
+    <script>
+      // Taken before any chart code loads, to spot new globals later.
+      window.__before = Object.getOwnPropertyNames(window);
+    </script>
+  </head>
+  <body>
+    <div id="host"></div>
+    <script type="module" src="./harness.ts"></script>
+  </body>
+</html>

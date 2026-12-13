@@ -24,6 +24,8 @@ export const PANEL_CSS = `
 @media (max-width: 760px) {
   .tc-root { flex-direction: column; }
   .tc-side { width: auto; max-height: 42%; border-left: 0; border-top: 1px solid #2c3340; }
+  .tc-side button { min-height: 40px; }
+  .tc-side summary { min-height: 40px; display: flex; align-items: center; }
 }`;
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
@@ -89,6 +91,8 @@ export function createAgentPanel() {
     'click',
     () => {
       const done = (label: string) => {
+        // The clipboard can answer after destroy(); start no timer then.
+        if (listeners.signal.aborted) return;
         copy.textContent = label;
         clearTimeout(reset);
         reset = setTimeout(() => (copy.textContent = 'Copy JSON'), 1500);

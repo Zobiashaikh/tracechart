@@ -25,6 +25,13 @@
       #faults { display: none; padding: 6px 12px; border-bottom: 1px solid #2c3340; align-items: center; }
       #faults span { color: #9aa4b5; margin-right: 4px; }
       body.replaying #replay-banner, body.replaying #faults { display: flex; justify-content: center; }
+      #proof { display: none; padding: 4px 12px; font: 12px ui-monospace, monospace; color: #9aa4b5; border-bottom: 1px solid #2c3340; }
+      #proof:not(:empty) { display: block; }
+      #proof[data-ok='true'] { color: #26a69a; }
+      #proof[data-ok='false'] { color: #ef5350; }
+      @media (max-width: 760px) {
+        button { min-height: 40px; }
+      }
       #chart { flex: 1; min-height: 0; overflow: hidden; }
     </style>
   </head>
@@ -34,8 +41,10 @@
       <span id="badge" data-state="RECONNECTING">RECONNECTING</span>
       <nav id="timeframes" aria-label="Timeframe"></nav>
       <button id="replay" type="button">Replay</button>
+      <button id="destroy-proof" type="button" title="Destroys the chart, counts what is still active, then rebuilds it">Destroy proof</button>
       <span id="status">Loading...</span>
     </header>
+    <div id="proof" role="status"></div>
     <div id="replay-banner" role="status">REPLAY: simulated data, not live</div>
     <div id="faults" aria-label="Inject a fault">
       <span>Inject a fault:</span>
