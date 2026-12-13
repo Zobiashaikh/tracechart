@@ -1,6 +1,6 @@
 import { attachInput } from '../input/pointer';
-import { ARRIVAL_MS, ARRIVAL_NOTE, ARRIVAL_VISIBLE, createArrivalSeries } from '../model/arrival';
-import { combineCandles, combineComplete, MINUTE } from '../model/combine';
+import { ARRIVAL_MS, ARRIVAL_NOTE, arrivalVisible, createArrivalSeries } from '../model/arrival';
+import { combineCandles, combineComplete, joinProvider, mergeBar, MINUTE } from '../model/combine';
 import { bucketStart, createSeries, ingest, lowerBound } from '../model/series';
 import { createTrustTrace, trustQuality, type TrustEvent } from '../model/trust';
 import type { Candle, Outcome, Update } from '../model/types';
@@ -34,6 +34,11 @@ export interface Chart {
   /** Start time of the newest base candle. */
   latestTime(): number | undefined;
   setTimeframe(intervalMs: number): void;
+  /**
+   * The provider's own history for a bigger timeframe (1h, 1D), sorted oldest first; null removes it.
+   * Its newest bar keeps updating from live prices. Cleared by setHistory().
+   */
+  setTimeframeHistory(intervalMs: number, candles: readonly Candle[] | null): void;
   /** For getContext(): for example "live", "offline" or "replay". */
   setConnectionState(state: string): void;
   /** Feed-quality events, oldest first (at most 200). */
@@ -88,6 +93,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
   const arrival = createArrivalSeries();
   let intervalMs = baseIntervalMs;
   let candles: Candle[] = [];
+  const provided = new Map<number, Candle[]>(); // provider history per bigger timeframe
   let view: View | null = null;
   let pointer: Frame['pointer'] = null;
   let hovered: TrustEvent | null = null;
@@ -213,14 +219,22 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
 
   // The latest candle time before the data changed, so a pinned view can scroll by the difference.
   let lastSeen: number | undefined;
-  const combineAll = () => (intervalMs === baseIntervalMs ? base.candles : combineComplete(base.candles, intervalMs));
+  const combineAll = () => {
+    if (intervalMs === baseIntervalMs) return base.candles;
+    const own = provided.get(intervalMs);
+    return own ? joinProvider(own, base.candles, intervalMs) : combineComplete(base.candles, intervalMs);
+  };
 
   // A live price only changes the newest bucket, so only that one is rebuilt.
   const combineLatest = () => {
     const newest = base.candles[base.candles.length - 1];
     const start = lowerBound(base.candles, bucketStart(newest.time, intervalMs));
-    const [bucket] = combineCandles(base.candles.slice(start), intervalMs);
-    if (candles[candles.length - 1]?.time === bucket.time) candles[candles.length - 1] = bucket;
+    const own = provided.get(intervalMs);
+    const [combined] = combineCandles(base.candles.slice(start), intervalMs);
+    const bucket = own?.length ? mergeBar(own[own.length - 1], combined) : combined;
+    const shown = candles[candles.length - 1];
+    if (shown && bucket.time < shown.time) return; // never append an older bar
+    if (shown?.time === bucket.time) candles[candles.length - 1] = bucket;
     else candles.push(bucket);
   };
 
@@ -232,7 +246,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
     const data = bounds();
     if (!data) view = null;
     else if (!view || lastSeen === undefined) {
-      const count = intervalMs === ARRIVAL_MS ? ARRIVAL_VISIBLE : Math.min(visibleCandles, Math.max(30, candles.length));
+      const count = intervalMs === ARRIVAL_MS ? arrivalVisible(plotWidth()) : Math.min(visibleCandles, Math.max(30, candles.length));
       view = latestView(data, count);
     } else view = follow(view, lastSeen, data);
     lastSeen = data?.last;
@@ -243,6 +257,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
     setHistory(history) {
       if (destroyed) return;
       base = createSeries(baseIntervalMs);
+      provided.clear(); // new data (live or replay) must not mix with old provider history
       trust.clear();
       view = null;
       lastSeen = undefined;
@@ -282,6 +297,17 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       lastSeen = undefined;
       changed();
     },
+    setTimeframeHistory(timeframeMs, history) {
+      if (destroyed || timeframeMs <= baseIntervalMs || timeframeMs % baseIntervalMs !== 0) return;
+      if (history?.length) {
+        const sorted = [...history].filter((c) => [c.open, c.high, c.low, c.close].every(Number.isFinite)).sort((a, b) => a.time - b.time);
+        provided.set(timeframeMs, sorted);
+      } else provided.delete(timeframeMs);
+      if (timeframeMs !== intervalMs) return;
+      view = null;
+      lastSeen = undefined;
+      changed();
+    },
     setConnectionState(state) {
       if (state === connection) return;
       connection = state;
@@ -303,6 +329,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       base = createSeries(baseIntervalMs);
       trust.clear();
       candles = [];
+      provided.clear();
       cached = null;
     },
   };

@@ -11,6 +11,8 @@ export interface CandleResponse {
   symbol: string;
   interval: string;
   intervalMs: number;
+  /** "provider": Twelve Data's own series for this interval; "combined": built from 1-minute candles. */
+  source: 'provider' | 'combined';
   candles: Candle[];
 }
 
@@ -41,6 +43,29 @@ export function createCandleSource(getKey: () => string, fetcher: typeof fetch =
     };
     entry.result.catch(() => (entry.ttl = ERROR_CACHE_MS));
     cache.set(symbol, entry);
+    return entry.result;
+  };
+}
+
+/** Twelve Data's own 1h and 1day series: 500 bars each, so 1D shows real daily history. */
+export const NATIVE_SIZE = 500;
+export const NATIVE_CACHE_MS: Record<string, number> = { '1h': 5 * 60_000, '1day': 30 * 60_000 };
+
+/**
+ * Cached per symbol and interval (1h for 5 minutes, 1day for 30 minutes): at most about
+ * 2 credits every 5 minutes on top of the 1-minute history, well inside 8 credits a minute.
+ */
+export function createNativeSource(getKey: () => string, fetcher: typeof fetch = fetch, now = Date.now) {
+  const cache = new Map<string, { at: number; ttl: number; result: Promise<Candle[]> }>();
+  return (symbol: string, interval: string): Promise<Candle[]> => {
+    const ttl = NATIVE_CACHE_MS[interval];
+    if (!ttl) return Promise.reject(new Error(`No native history for ${interval}`));
+    const id = `${symbol} ${interval}`;
+    const hit = cache.get(id);
+    if (hit && now() - hit.at < hit.ttl) return hit.result;
+    const entry = { at: now(), ttl, result: Promise.resolve().then(() => fetchCandles(getKey(), symbol, interval, NATIVE_SIZE, fetcher)) };
+    entry.result.catch(() => (entry.ttl = ERROR_CACHE_MS));
+    cache.set(id, entry);
     return entry.result;
   };
 }

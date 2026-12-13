@@ -11,6 +11,7 @@ import { launchBrowser, type Browser } from './cdp';
 
 const rows: [string, string, boolean][] = [];
 const check = (name: string, detail: string, ok: boolean) => rows.push([name, detail, ok]);
+const progress = (text: string) => console.log(`... ${text}`);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const SHOTS = 'captures/layout';
 
@@ -49,6 +50,7 @@ async function viewport(name: string, width: number, height: number, phone: bool
     await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: phone ? 3 : 1, mobile: phone });
     if (phone) await browser.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: CLS_OBSERVER });
+    progress(`${name}: opening the page`);
     await browser.send('Page.navigate', { url });
     const live = await waitFor(browser, `document.querySelector('#badge')?.textContent === 'LIVE'`, 40_000);
     check(`${name}: live data arrives`, live ? 'badge LIVE' : 'badge never LIVE (feed quiet?)', live);
@@ -75,6 +77,7 @@ async function viewport(name: string, width: number, height: number, phone: bool
     );
     await screenshot(browser, `${name}-live`);
 
+    progress(`${name}: 30 s of live updates with a timeframe switch`);
     // 30 s of live updates with one timeframe switch in the middle.
     await browser.evaluate('window.__cls = 0');
     await sleep(15_000);
@@ -86,6 +89,7 @@ async function viewport(name: string, width: number, height: number, phone: bool
     await sleep(600);
 
     if (phone) {
+      progress(`${name}: pinch and drag`);
       const plot = await browser.evaluate<{ x: number; y: number; w: number; h: number }>(
         `(() => { const r = document.querySelector('.tc-plot').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`,
       );
@@ -108,6 +112,7 @@ async function viewport(name: string, width: number, height: number, phone: bool
       check(`${name}: one-finger drag pans`, `window ${before} -> ${after}`, before !== after);
       await screenshot(browser, `${name}-after-touch`);
     } else {
+      progress(`${name}: Destroy proof button x3`);
       // Destroy proof button, clicked three times in a row.
       const readouts: string[] = [];
       for (let k = 0; k < 3; k++) {

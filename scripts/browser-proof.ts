@@ -75,11 +75,13 @@ try {
       await browser.send('HeapProfiler.collectGarbage');
       return (await browser.send<{ usedSize: number }>('Runtime.getHeapUsage')).usedSize / 1e6;
     };
-    await browser.send('HeapProfiler.enable');
+    const soakMs = Number(process.env.SOAK_MS) || 120_000;
+    console.log(`soak: warming up (5 s), then ${soakMs / 1000} s of fast fake ticks...`);
     // Warm up first, so code compiled on first use is not counted as growth.
     await browser.evaluate('window.__proof.soak(5000)');
+    await browser.send('HeapProfiler.enable');
     const start = await heap();
-    const result = await browser.evaluate<{ ticks: number; trustEvents: number; barCount: number }>('window.__proof.soak(120000)');
+    const result = await browser.evaluate<{ ticks: number; trustEvents: number; barCount: number }>(`window.__proof.soak(${soakMs})`);
     const endHeap = await heap();
     check(
       'soak: heap before / after',

@@ -108,5 +108,9 @@ but we cannot stop someone copying data they can see.
 
 - BTC/USD only.
 - The "1s live" view is built from the time each price reached our server, not exchange time:
-  Twelve Data timestamps are rounded to the minute. It starts empty when the page opens and keeps 10 minutes.
-- History is 5000 one-minute candles (about 3.5 days), so 1D shows only about 3 bars.
+  Twelve Data timestamps are rounded to the minute. It opens pre-filled with the prices our server
+  received in the last 2 minutes, then keeps up to 10 minutes. Seconds with no price have no bar;
+  a new bar opens at the previous close (after a quiet spell of more than 5 s, at its own first price).
+- 1m, 5m and 15m come from 5000 one-minute candles (about 3.5 days). 1h and 1D use Twelve Data's own
+  hourly and daily history (500 bars each); if that cannot be loaded, the status line says so and
+  they are built from the 1-minute candles (1D then shows only about 3 bars).

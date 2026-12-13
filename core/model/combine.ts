@@ -1,4 +1,4 @@
-import { bucketStart } from './series';
+import { bucketStart, lowerBound } from './series';
 import type { Candle } from './types';
 
 export const MINUTE = 60_000;
@@ -31,4 +31,28 @@ export function combineCandles(candles: readonly Candle[], intervalMs: number): 
     }
   }
   return result;
+}
+
+/** The provider's bar for a bucket, brought up to date by newer 1-minute data for the same bucket. */
+export function mergeBar(provider: Candle, combined: Candle): Candle {
+  if (provider.time !== combined.time) return combined;
+  return {
+    time: provider.time,
+    open: provider.open, // the provider saw the whole bucket from its start
+    high: Math.max(provider.high, combined.high),
+    low: Math.min(provider.low, combined.low),
+    close: combined.close, // the live data is newer
+  };
+}
+
+/**
+ * Real 1h or 1D history from the provider, with its newest bar (and any newer ones) kept up to
+ * date from the 1-minute candles. Without provider bars this is the combined-from-minutes view.
+ */
+export function joinProvider(provider: readonly Candle[], minutes: readonly Candle[], intervalMs: number): Candle[] {
+  const last = provider[provider.length - 1];
+  if (!last) return combineComplete(minutes, intervalMs);
+  const recent = combineCandles(minutes.slice(lowerBound(minutes, last.time)), intervalMs);
+  const cut = recent[0]?.time ?? Infinity;
+  return [...provider.filter((candle) => candle.time < cut), ...recent.map((bucket) => mergeBar(last, bucket))];
 }

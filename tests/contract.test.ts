@@ -19,10 +19,21 @@ const ROWS = [
   ['10:00', '100', '105', '99', '104'],
 ].map(([time, open, high, low, close]) => ({ datetime: `2026-12-13 ${time}:00`, open, high, low, close }));
 
+// Twelve Data's own hourly and daily series (daily datetimes are dates only).
+const HOURS = [
+  { datetime: '2026-12-13 10:00:00', open: '100', high: '120', low: '90', close: '97' },
+  { datetime: '2026-12-13 09:00:00', open: '80', high: '101', low: '79', close: '100' },
+];
+const DAYS = [
+  { datetime: '2026-12-13', open: '70', high: '130', low: '60', close: '97' },
+  { datetime: '2026-12-12', open: '50', high: '75', low: '45', close: '70' },
+];
+
 let upstreamCalls = 0;
-const fakeTwelveData = (async () => {
+const fakeTwelveData = (async (url: URL) => {
   upstreamCalls++;
-  return new Response(JSON.stringify({ status: 'ok', values: ROWS }));
+  const interval = new URL(url).searchParams.get('interval');
+  return new Response(JSON.stringify({ status: 'ok', values: interval === '1h' ? HOURS : interval === '1day' ? DAYS : ROWS }));
 }) as typeof fetch;
 
 const feed = new WebSocketServer({ port: 0 });
@@ -87,7 +98,8 @@ test('GET /api/candles: shape, order, limit, other intervals, cache', async () =
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type')!, /^application\/json/);
   const body = response.json();
-  assert.deepEqual(Object.keys(body), ['symbol', 'interval', 'intervalMs', 'candles']);
+  assert.deepEqual(Object.keys(body), ['symbol', 'interval', 'intervalMs', 'source', 'candles']);
+  assert.equal(body.source, 'provider');
   assert.deepEqual([body.symbol, body.interval, body.intervalMs], ['BTC/USD', '1min', 60_000]);
   assert.deepEqual(body.candles[0], { time: at(0), open: 100, high: 105, low: 99, close: 104 });
   assert.deepEqual(body.candles.map((c: { time: number }) => c.time), [at(0), at(1), at(2), at(4), at(5)]);
@@ -100,7 +112,42 @@ test('GET /api/candles: shape, order, limit, other intervals, cache', async () =
     { time: at(0), open: 100, high: 110, low: 99, close: 108 },
     { time: at(5), open: 108, high: 109, low: 95, close: 97 },
   ]);
+  assert.equal(five.source, 'combined');
   assert.equal(upstreamCalls, 1, 'one upstream request serves them all');
+});
+
+test('GET /api/candles: 1h and 1day are the provider\'s own series, cached', async () => {
+  const before = upstreamCalls;
+  const hours = (await get('/api/candles?interval=1h')).json();
+  assert.equal(hours.source, 'provider');
+  assert.deepEqual(hours.candles, [
+    { time: Date.UTC(2026, 11, 13, 9), open: 80, high: 101, low: 79, close: 100 },
+    { time: Date.UTC(2026, 11, 13, 10), open: 100, high: 120, low: 90, close: 97 },
+  ]);
+  const days = (await get('/api/candles?interval=1day&limit=1')).json();
+  assert.deepEqual([days.source, days.intervalMs, days.candles], ['provider', 86_400_000, [{ time: Date.UTC(2026, 11, 13), open: 70, high: 130, low: 60, close: 97 }]]);
+  const context = (await get('/api/chart-context?interval=1day')).json();
+  assert.deepEqual([context.window.barCount, context.firstClose, context.lastClose], [2, 70, 97], 'chart-context uses the same series');
+  await get('/api/candles?interval=1h');
+  await get('/api/candles?interval=1day');
+  assert.equal(upstreamCalls - before, 2, 'one request per interval, then cached');
+});
+
+test('1h falls back to combined 1-minute candles when the provider series fails', async () => {
+  const handler = createApi({
+    loadMinutes: async () => [{ time: at(0), open: 1, high: 2, low: 0.5, close: 1.5 }],
+    loadNative: async () => {
+      throw new Error('no credits');
+    },
+    feed: () => ({ state: 'live', lastTickAt: null, disconnects: [] }),
+  });
+  const server = createServer((request, response) => void handler(request, response)).listen(0);
+  await once(server, 'listening');
+  const response = await fetch(`http://localhost:${(server.address() as AddressInfo).port}/api/candles?interval=1h`);
+  const body = await response.json();
+  server.close();
+  assert.equal(response.status, 200);
+  assert.equal(body.source, 'combined');
 });
 
 test('GET /api/chart-context: numbers match the hand-worked set', async () => {

@@ -107,3 +107,16 @@ test('LIVE needs a tick in the last 15 seconds', async () => {
   assert.equal(session.badge(), 'OFFLINE', 'needs a fresh tick again');
   assert.deepEqual(events.filter((e) => e.endsWith('connect')), ['disconnect', 'reconnect']);
 });
+
+test('recent ticks pre-fill the 1s view in arrival order; ticks without "at" are skipped', () => {
+  const arrivals: [number, number][] = [];
+  const session = createLiveSession({
+    chart: { pushUpdate: () => undefined, backfill: () => {}, latestTime: () => undefined, pushArrival: (price, at) => arrivals.push([price, at]) },
+    loadHistory: () => new Promise(() => {}),
+    wait: () => Promise.resolve(),
+    now: () => 0,
+  });
+  void session.connected();
+  session.message({ type: 'recent', ticks: [{ time: 60, price: 2, at: 5000 }, { time: 60, price: 1, at: 4000 }, { time: 60, price: 9 }] });
+  assert.deepEqual(arrivals, [[1, 4000], [2, 5000]]);
+});

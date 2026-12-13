@@ -60,6 +60,8 @@ export const isApiPath = (path: string) => path === '/api' || path.startsWith('/
 export interface ApiOptions {
   /** One-minute candles for a symbol, sorted oldest first. */
   loadMinutes: (symbol: string) => Promise<Candle[]>;
+  /** The provider's own candles for 1h and 1day; when missing or failing, those are combined from minutes. */
+  loadNative?: (symbol: string, interval: string) => Promise<Candle[]>;
   feed: () => FeedStatus;
   /** A value that must never appear in a response (the API key). */
   secret?: () => string;
@@ -72,7 +74,9 @@ export interface ApiOptions {
 
 export const RATE_LIMIT = 600;
 
-export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = RATE_LIMIT, trustProxy = false, now = Date.now }: ApiOptions) {
+export const NATIVE_INTERVALS = ['1h', '1day'];
+
+export function createApi({ loadMinutes, loadNative, feed, secret = () => '', rateLimit = RATE_LIMIT, trustProxy = false, now = Date.now }: ApiOptions) {
   const startedAt = now();
   const visits = new Map<string, { start: number; count: number }>();
 
@@ -131,7 +135,15 @@ export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = RA
     return value;
   };
 
-  const candlesFor = async (symbol: string, interval: string) => {
+  const candlesFor = async (symbol: string, interval: string): Promise<{ source: CandleResponse['source']; candles: Candle[] }> => {
+    if (loadNative && NATIVE_INTERVALS.includes(interval)) {
+      try {
+        const candles = await loadNative(symbol, interval);
+        if (candles.length) return { source: 'provider', candles };
+      } catch {
+        // Fall back to combining 1-minute candles; "source" says so.
+      }
+    }
     let minutes: Candle[];
     try {
       minutes = await loadMinutes(symbol);
@@ -139,7 +151,10 @@ export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = RA
       const reason = error instanceof Error ? error.message : String(error);
       throw new ApiError(502, 'UPSTREAM', `Data source failed: ${reason.slice(0, 200)}`);
     }
-    return interval === '1min' ? minutes : combineComplete(minutes, INTERVALS[interval]);
+    return {
+      source: interval === '1min' ? 'provider' : 'combined',
+      candles: interval === '1min' ? minutes : combineComplete(minutes, INTERVALS[interval]),
+    };
   };
 
   const routes: Record<string, (query: URLSearchParams) => unknown> = {
@@ -152,8 +167,8 @@ export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = RA
       const symbol = symbolOf(query);
       const interval = intervalOf(query);
       const limit = wholeNumber(query, 'limit', 1, MAX_CANDLES) ?? MAX_CANDLES;
-      const candles = await candlesFor(symbol, interval);
-      return { symbol, interval, intervalMs: INTERVALS[interval], candles: candles.slice(-limit) };
+      const { source, candles } = await candlesFor(symbol, interval);
+      return { symbol, interval, intervalMs: INTERVALS[interval], source, candles: candles.slice(-limit) };
     },
 
     '/api/chart-context': async (query) => {
@@ -163,7 +178,7 @@ export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = RA
       const to = wholeNumber(query, 'to', 0, Number.MAX_SAFE_INTEGER);
       if ((from === null) !== (to === null)) throw new ApiError(400, 'BAD_RANGE', 'Give both from and to, or neither');
       if (from !== null && to !== null && from >= to) throw new ApiError(400, 'BAD_RANGE', 'from must be before to');
-      const candles = await candlesFor(symbol, interval);
+      const { candles } = await candlesFor(symbol, interval);
       const status = feed();
       return getContext(candles, from === null || to === null ? null : { from, to }, {
         symbol,

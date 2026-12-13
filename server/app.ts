@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { WebSocket } from 'ws';
 import { createApi, isApiPath } from './api';
-import { createCandleSource, fetchCandles } from './candles';
+import { createCandleSource, createNativeSource, fetchCandles } from './candles';
 import { createRelay } from './relay';
 import { createStaticHandler } from './static';
 
@@ -37,6 +37,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   });
   const api = createApi({
     loadMinutes: createCandleSource(getKey, fetcher),
+    loadNative: createNativeSource(getKey, fetcher),
     feed: relay.status,
     secret: getKey,
     rateLimit: options.rateLimit,

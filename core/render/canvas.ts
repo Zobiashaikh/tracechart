@@ -97,7 +97,10 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       c.rect(0, 0, plotWidth, plotHeight);
       c.clip();
       const slot = (intervalMs / (view.to - view.from)) * plotWidth;
-      const body = Math.max(pixel, snap(slot * 0.7));
+      // The 1s view: bodies at least 4 px wide and 2 px tall, so quiet, flat seconds stay visible.
+      const fine = intervalMs < 60_000;
+      const minHeight = fine ? 2 : pixel;
+      const body = fine ? Math.max(4, snap(slot * 0.8)) : Math.max(pixel, snap(slot * 0.7));
       for (let i = start; i < end; i++) {
         const candle = candles[i];
         const x = time.toX(candle.time + intervalMs / 2);
@@ -106,7 +109,8 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         vertical(x, high, Math.max(price.toY(candle.low), high + pixel));
         const top = price.toY(Math.max(candle.open, candle.close));
         const bottom = price.toY(Math.min(candle.open, candle.close));
-        c.fillRect(snap(x - body / 2), snap(top), body, Math.max(pixel, snap(bottom - top)));
+        const height = Math.max(minHeight, snap(bottom - top));
+        c.fillRect(snap(x - body / 2), snap((top + bottom) / 2 - height / 2), body, height);
       }
       c.restore();
 

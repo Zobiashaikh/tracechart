@@ -20,13 +20,40 @@ const proofLine = element('#proof');
 const probe = installInstrument();
 const baseline = probe.counts(); // the page before any chart exists
 
-async function fetchCandles(limit?: number) {
-  const response = await fetch(`/api/candles?symbol=BTC/USD&interval=1min${limit ? `&limit=${limit}` : ''}`, {
+async function fetchSeries(interval: string, limit?: number) {
+  const response = await fetch(`/api/candles?symbol=BTC/USD&interval=${interval}${limit ? `&limit=${limit}` : ''}`, {
     signal: AbortSignal.timeout(20_000),
   });
   const body = (await response.json()) as CandleResponse & { error?: string };
   if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
-  return body.candles;
+  return body;
+}
+const fetchCandles = async (limit?: number) => (await fetchSeries('1min', limit)).candles;
+
+// 1h and 1D use the provider's own history (the 1-minute history only covers about 3.5 days).
+const PROVIDER_INTERVALS = new Map<number, [string, string]>([
+  [TIMEFRAMES['1h'], ['1h', '1h']],
+  [TIMEFRAMES['1D'], ['1day', '1D']],
+]);
+let timeframeToken = 0;
+let timeframeNote: string | null = null;
+
+async function loadTimeframeHistory(intervalMs: number) {
+  const token = ++timeframeToken;
+  timeframeNote = null;
+  const names = PROVIDER_INTERVALS.get(intervalMs);
+  if (!names || mode !== 'live') return;
+  const [interval, label] = names;
+  try {
+    const body = await fetchSeries(interval, 500);
+    if (token !== timeframeToken || mode !== 'live') return; // the user moved on: drop this answer
+    if (body.source !== 'provider') throw new Error('not available');
+    chart.setTimeframeHistory(intervalMs, body.candles);
+  } catch {
+    if (token !== timeframeToken || mode !== 'live') return;
+    timeframeNote = `${label}: real ${label} history unavailable, built from 1-minute data (about 3.5 days)`;
+  }
+  showStatus();
 }
 
 const waits = new Set<number>(); // the session's retry waits, so a teardown can cancel them
@@ -64,6 +91,7 @@ let activeInterval = TIMEFRAMES['1m'] as number;
 function showStatus() {
   if (mode !== 'live') return;
   if (activeInterval === ARRIVAL_MS) statusLine.textContent = ARRIVAL_NOTE;
+  else if (timeframeNote) statusLine.textContent = timeframeNote;
   else statusLine.textContent = historyError ? `Could not load history: ${historyError}` : 'BTC/USD, times in UTC';
 }
 let socket: WebSocket | null = null;
@@ -162,6 +190,7 @@ function exitReplay() {
   statusLine.textContent = 'Reconnecting to live data...';
   attempt = 0;
   connect(); // resubscribes; history is loaded again before live prices are applied
+  void loadTimeframeHistory(activeInterval); // setHistory([]) dropped the 1h/1D history
   showBadge();
 }
 
@@ -187,6 +216,7 @@ function selectTimeframe(intervalMs: number) {
   activeInterval = intervalMs;
   for (const [interval, button] of timeframeButtons) button.setAttribute('aria-pressed', String(interval === intervalMs));
   chart.setTimeframe(intervalMs);
+  void loadTimeframeHistory(intervalMs);
   showStatus();
 }
 for (const [name, intervalMs] of [['1s live', ARRIVAL_MS], ...Object.entries(TIMEFRAMES)] as [string, number][]) {

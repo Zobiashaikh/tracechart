@@ -42,6 +42,7 @@ GET /api/candles?symbol=BTC/USD&interval=1min&limit=2
   "symbol": "BTC/USD",
   "interval": "1min",
   "intervalMs": 60000,
+  "source": "provider",
   "candles": [
     { "time": 1797163380000, "open": 47815.01, "high": 47830, "low": 47815, "close": 47823.39 },
     { "time": 1797163440000, "open": 47823.39, "high": 47841.2, "low": 47820.05, "close": 47838.1 }
@@ -49,6 +50,17 @@ GET /api/candles?symbol=BTC/USD&interval=1min&limit=2
 }
 ```
 A minute with no trades is missing from the list. Gaps are never filled with made-up bars.
+
+`source` says where the bars come from:
+
+| Interval | `source` | Bars |
+|---|---|---|
+| `1min` | `provider` | Twelve Data 1-minute series, newest 5000 (about 3.5 days), cached 60 s |
+| `5min`, `15min` | `combined` | built from the 1-minute bars; a first bucket that starts before the data is left out |
+| `1h`, `1day` | `provider` | Twelve Data's own 1h / 1day series, newest 500, cached 5 min (1h) and 30 min (1day) |
+| `1h`, `1day` | `combined` | only if that series fails: built from the 1-minute bars instead |
+
+`/api/chart-context` uses exactly the same bars as `/api/candles` for each interval. A daily bar starts at 00:00 UTC.
 
 ## GET /api/chart-context
 

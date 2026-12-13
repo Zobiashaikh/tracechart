@@ -99,6 +99,11 @@ export function createLiveSession({ chart, loadHistory, wait, now, onHistory }: 
         else apply(message);
       } else if (message.type === 'recent') {
         if (held) held.push(...message.ticks);
+        // Pre-fills the 1s view with the server's last 2 minutes, in arrival order. Ticks without `at`
+        // have no arrival time and are skipped; anything older than the newest 1s bar is ignored there.
+        for (const tick of message.ticks.filter((t) => t.at !== undefined).sort((a, b) => a.at! - b.at!)) {
+          chart.pushArrival?.(tick.price, tick.at!);
+        }
       } else if (message.type === 'backfill') {
         chart.backfill(message.candles);
       } else if (message.type === 'status') {

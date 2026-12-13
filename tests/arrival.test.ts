@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ARRIVAL_LIMIT, createArrivalSeries } from '../core/model/arrival';
+import { ARRIVAL_LIMIT, arrivalVisible, createArrivalSeries } from '../core/model/arrival';
 import { lastPriceLine } from '../core/render/lastPrice';
 import { createPriceScale } from '../core/scale/scale';
 
@@ -15,7 +15,20 @@ test('prices are bucketed into 1s bars by arrival time, in arrival order', () =>
   series.push(105, T + 1000); // next second
   assert.deepEqual(series.candles, [
     { time: T, open: 100, high: 103, low: 99, close: 101 },
-    { time: T + 1000, open: 105, high: 105, low: 105, close: 105 },
+    { time: T + 1000, open: 101, high: 105, low: 101, close: 105 }, // opens at the previous close
+  ]);
+});
+
+test('a new bar opens at the previous close only after a short pause (5 s or less)', () => {
+  const series = createArrivalSeries();
+  series.push(100, T);
+  series.push(98, T + 5_200); // 5 s later: joined
+  series.push(97, T + 5_900);
+  series.push(110, T + 11_300); // 6 s later: its own open
+  assert.deepEqual(series.candles, [
+    { time: T, open: 100, high: 100, low: 100, close: 100 },
+    { time: T + 5000, open: 100, high: 100, low: 97, close: 97 },
+    { time: T + 11_000, open: 110, high: 110, low: 110, close: 110 },
   ]);
 });
 
@@ -52,4 +65,9 @@ test('last-price line: position, direction and arrow', () => {
   assert.equal(lastPriceLine([bar(150), bar(500)], scale.toY, 400)?.y, 0, 'off-screen price is kept at the edge');
   assert.equal(lastPriceLine([bar(150), bar(10)], scale.toY, 400)?.y, 400);
   assert.equal(lastPriceLine([], scale.toY, 400), null);
+});
+
+test('1s view shows 70 to 90 bars, at least 4.5 px each', () => {
+  assert.equal(arrivalVisible(316), 70); // a 390 px phone
+  assert.equal(arrivalVisible(876), 90); // desktop
 });
