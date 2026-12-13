@@ -113,6 +113,10 @@ GET /api/chart-context?symbol=BTC/USD&interval=1min&from=1797156000000&to=179715
 
 An empty window gives `null` for the price fields, and a sentence such as `"BTC/USD 1min: no bars between ... UTC."`.
 
+## GET /openapi.json
+
+The same contract as an OpenAPI 3.1 document (paths, parameters, schemas, error format; the `/ws` messages are described in its `info.description`).
+
 ## GET /llms.txt
 
 A plain-text guide for AI agents, at most 15 lines.

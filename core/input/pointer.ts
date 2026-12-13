@@ -37,7 +37,11 @@ export function attachInput(element: HTMLElement, actions: InputActions): () => 
     'pointerdown',
     (event) => {
       if (event.button !== 0) return;
-      element.setPointerCapture(event.pointerId);
+      try {
+        element.setPointerCapture(event.pointerId);
+      } catch {
+        // Capture is a nicety (drags past the edge); a refused capture must not stop the gesture.
+      }
       const now = position(event);
       pointers.set(event.pointerId, now);
       press = pointers.size === 1 ? { id: event.pointerId, ...now, at: event.timeStamp, moved: false } : null;

@@ -33,11 +33,17 @@ chart.setTimeframe(5 * 60_000);                               // 1s (1000), 1m, 
 const context = chart.getContext();                           // Viewport Contract: JSON of what is visible
 const events = chart.getTrustTrace();                         // feed-quality events, oldest first
 chart.setConnectionState('live');                             // shown in getContext()
+chart.setStyle('area');                                       // or 'candles' (default); also createChart(el, { style })
+chart.setReference(price24hAgo);                              // dotted "24h ago" line on 1m to 1h
 window.addEventListener('orientationchange', () => chart.resize()); // also automatic via ResizeObserver
 chart.destroy();                                              // removes every listener, timer, frame, observer, node
 ```
 
-The server API for other teams (`/api/candles`, `/api/chart-context`, `/ws`, `/llms.txt`) is in [API.md](API.md).
+Other options: `showWindow(from, to)` opens an exact time window (used by view links),
+`setTimeframeHistory(ms, candles)` takes the provider's own 1h/1D history, and `panelHost`
+puts the Trust and Agent View panels in another element.
+
+The server API for other teams (also as [/openapi.json](API.md#get-openapijson), OpenAPI 3.1) (`/api/candles`, `/api/chart-context`, `/ws`, `/llms.txt`) is in [API.md](API.md).
 Every choice we made, and what we rejected, is in [DECISIONS.md](DECISIONS.md).
 
 ## Architecture
@@ -72,6 +78,21 @@ symbol, interval, time window, open/high/low/close, change, bar count and the fe
 window. The same pure function powers `/api/chart-context` on the server, so the same view gives
 byte-identical JSON. The Agent View panel shows it live. Why it matters: an AI assistant or another
 program can be told precisely what the user is looking at, instead of guessing from a screenshot.
+
+## The demo page
+
+- **Glass-card dashboard:** live price card, chart card, Trust card and Agent View card; one column on phones.
+- **Live price card:** big last price where only the changed digits flash, with ▲/▼ as well as colour; 24h change,
+  high and low from our own 1-minute history; says "Simulated" in Replay.
+- **Candles | Area:** Area is a 2 px line through the closes with a soft gradient. Both modes have a glowing
+  dot and a small card with time, O H L C and change under the mouse.
+- **Full screen** for the chart card (Esc to leave), and a dotted **24h ago** reference line on 1m to 1h.
+- **Agent round trip:** *Copy agent link* copies the `/api/chart-context` URL for exactly the visible
+  window, and the server answers with the same JSON as `getContext()` (tested). *Copy view link*
+  copies a page address (`?interval=&from=&to=`) that opens the same window; the address bar follows
+  the view at most once a second. Both are off in the 1s view, which exists only in this browser.
+- **Screen readers:** the Agent View sentence is read out (aria-live, at most every 5 s, only when it changes).
+- Footer links: GitHub, README, API.md, DECISIONS.md, /llms.txt, /openapi.json.
 
 ## Edge cases
 

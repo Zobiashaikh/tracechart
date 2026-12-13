@@ -3,47 +3,111 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TraceChart test page</title>
+    <title>TraceChart · BTC/USD</title>
     <style>
-      html, body { margin: 0; height: 100%; }
-      body { display: flex; flex-direction: column; background: #0f1218; color: #e6eaf2; font: 14px system-ui, sans-serif; }
-      header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #2c3340; }
-      h1 { margin: 0; font-size: 16px; }
-      #status { color: #9aa4b5; }
-      #badge { font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 4px; background: #5b2a2a; }
+      :root {
+        --accent: #d7a6e8; --accent-2: #b78bd0; --up: #26a69a; --down: #ef5350;
+        --card: rgba(255, 255, 255, 0.04); --line: rgba(255, 255, 255, 0.08); --text: #ece4f0; --muted: #a99bb0;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body {
+        min-height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 14px 18px;
+        color: var(--text); font: 14px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+        background: radial-gradient(900px 520px at 62% 32%, rgba(183, 139, 208, 0.16), transparent 70%), linear-gradient(160deg, #120d14, #1c1420);
+        background-attachment: fixed;
+      }
+      .card {
+        background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px;
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); min-width: 0;
+      }
+      header { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+      h1 { margin: 0 auto 0 0; font-size: 18px; font-weight: 650; letter-spacing: 0.01em; }
+      h1 span { color: var(--muted); font-weight: 500; }
+      #badge { font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #5b2a2a; }
       #badge[data-state='LIVE'] { background: #12655b; }
       #badge[data-state='RECONNECTING'] { background: #7a5a12; }
-      #badge[data-state='REPLAY'] { background: #f5a524; color: #0f1218; }
-      #timeframes, #faults { display: flex; flex-wrap: wrap; gap: 4px; }
-      button { background: #1d222c; color: #9aa4b5; border: 1px solid #2c3340; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
-      button[aria-pressed='true'] { background: #2962ff; border-color: #2962ff; color: #fff; font-weight: 600; }
+      #badge[data-state='REPLAY'] { background: #f5a524; color: #120d14; }
+      #status { color: var(--muted); min-height: 1.4em; }
+      button {
+        font: inherit; font-size: 13px; background: rgba(255, 255, 255, 0.05); color: var(--muted);
+        border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; cursor: pointer;
+      }
+      button:hover { color: var(--text); border-color: rgba(215, 166, 232, 0.4); }
+      button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      button[aria-pressed='true'] { background: rgba(215, 166, 232, 0.2); border-color: var(--accent); color: #fff; font-weight: 600; }
       #replay { color: #f5a524; border-color: #f5a524; }
       button.arrival { border-style: dashed; border-color: #8c9cff; color: #c4cbff; }
-      button.arrival[aria-pressed='true'] { background: #3d4a9e; border-color: #8c9cff; color: #fff; }
+      button.arrival[aria-pressed='true'] { background: rgba(140, 156, 255, 0.25); border-color: #8c9cff; color: #fff; }
       button:disabled { opacity: 0.4; cursor: not-allowed; }
-      #replay-banner { display: none; background: #f5a524; color: #0f1218; font-weight: 700; text-align: center; padding: 6px; letter-spacing: 0.04em; }
-      #faults { display: none; padding: 6px 12px; border-bottom: 1px solid #2c3340; align-items: center; }
-      #faults span { color: #9aa4b5; margin-right: 4px; }
-      body.replaying #replay-banner, body.replaying #faults { display: flex; justify-content: center; }
-      #proof { display: none; padding: 4px 12px; font: 12px ui-monospace, monospace; color: #9aa4b5; border-bottom: 1px solid #2c3340; }
+      #timeframes, #faults, .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+      #proof { display: none; padding: 8px 14px; font: 12px ui-monospace, monospace; color: var(--muted); border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
       #proof:not(:empty) { display: block; }
-      #proof[data-ok='true'] { color: #26a69a; }
-      #proof[data-ok='false'] { color: #ef5350; }
-      @media (max-width: 760px) {
-        button { min-height: 40px; }
-      }
+      #proof[data-ok='true'] { color: var(--up); }
+      #proof[data-ok='false'] { color: var(--down); }
+      #replay-banner { display: none; background: #f5a524; color: #120d14; font-weight: 700; text-align: center; padding: 6px; border-radius: 12px; letter-spacing: 0.04em; }
+      #faults { display: none; align-items: center; justify-content: center; }
+      #faults span { color: var(--muted); margin-right: 4px; }
+      body.replaying #replay-banner, body.replaying #faults { display: flex; justify-content: center; }
+
+      main { flex: 1; display: grid; gap: 16px; grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: minmax(340px, 1fr) 250px; min-height: 0; }
+      .chart-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 10px; }
+      .chart-card:fullscreen, .chart-card.full { position: fixed; inset: 0; z-index: 10; border-radius: 0; background: #150f18; }
+      .card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .card-head .pills { margin-left: auto; }
       #chart { flex: 1; min-height: 0; overflow: hidden; }
+
+      /* Trust and Agent View: two cards in the second row (panels mounted here by createChart). */
+      #panels { grid-column: 1 / -1; min-height: 0; }
+      #panels .tc-side {
+        width: auto; height: 100%; max-height: none; overflow: visible; border: 0; background: none; color: var(--text);
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; font: 13px/1.45 Inter, system-ui, sans-serif;
+      }
+      #panels .tc-side details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; overflow: auto; min-height: 0; backdrop-filter: blur(12px); }
+      #panels .tc-json { max-height: 130px; background: rgba(0, 0, 0, 0.25); border-color: var(--line); border-radius: 10px; }
+      #panels .tc-side button { border-radius: 999px; margin-right: 6px; }
+
+      .price-card { display: flex; flex-direction: column; gap: 10px; }
+      .pc-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+      .pc-price { font-size: 30px; font-weight: 700; height: 40px; line-height: 40px; white-space: nowrap; overflow: hidden; }
+      .pc-price .unit { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 4px; }
+      .pc-price .d { transition: color 600ms ease; }
+      .pc-price .d.up { color: var(--up); transition: none; }
+      .pc-price .d.down { color: var(--down); transition: none; }
+      .pc-arrow { display: inline-block; width: 1.1em; font-size: 16px; }
+      .pc-change, .pc-range { height: 20px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pc-change.up { color: var(--up); }
+      .pc-change.down { color: var(--down); }
+      .pc-range { color: var(--muted); font-size: 13px; }
+      .pc-state { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+      .pc-state[data-state='LIVE'] { background: #12655b; }
+      .pc-state[data-state='Simulated'] { background: #f5a524; color: #120d14; }
+      .pc-note { color: var(--muted); font-size: 12px; margin-top: auto; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+      footer { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12px; }
+      footer a { color: var(--accent); text-decoration: none; }
+      footer a:hover { text-decoration: underline; }
+
+      @media (prefers-reduced-motion: reduce) { .pc-price .d { transition: none; } }
+      @media (max-width: 760px) {
+        body { padding: 10px; }
+        main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 440px auto; }
+        #panels .tc-side { grid-template-columns: minmax(0, 1fr); }
+        #panels .tc-side details { max-height: 360px; }
+        button { min-height: 40px; }
+        .card-head .pills { margin-left: 0; }
+      }
     </style>
   </head>
   <body>
     <header>
-      <h1>TraceChart</h1>
+      <h1>TraceChart <span>· BTC/USD</span></h1>
       <span id="badge" data-state="RECONNECTING">RECONNECTING</span>
-      <nav id="timeframes" aria-label="Timeframe"></nav>
       <button id="replay" type="button">Replay</button>
       <button id="destroy-proof" type="button" title="Destroys the chart, counts what is still active, then rebuilds it">Destroy proof</button>
-      <span id="status">Loading...</span>
     </header>
+    <div id="status">Loading...</div>
     <div id="proof" role="status"></div>
     <div id="replay-banner" role="status">REPLAY: simulated data, not live</div>
     <div id="faults" aria-label="Inject a fault">
@@ -53,7 +117,37 @@
       <button type="button" data-fault="gap">3-minute gap</button>
       <button type="button" data-fault="disconnect">Disconnect + reconnect</button>
     </div>
-    <div id="chart"></div>
+    <main>
+      <section class="card price-card" aria-label="Live price">
+        <div class="pc-label">BTC/USD last price</div>
+        <div class="pc-price" id="pc-price">–</div>
+        <div class="pc-change" id="pc-change">24h change –</div>
+        <div class="pc-range" id="pc-range">24h high – · 24h low –</div>
+        <div class="pc-state" id="pc-state" data-state="RECONNECTING">RECONNECTING</div>
+        <div class="pc-note">24h figures come from our own 1-minute history.</div>
+      </section>
+      <section class="card chart-card" id="chart-card" aria-label="Chart">
+        <div class="card-head">
+          <nav id="timeframes" aria-label="Timeframe"></nav>
+          <div class="pills" role="group" aria-label="Chart style">
+            <button type="button" id="style-candles" aria-pressed="true">Candles</button>
+            <button type="button" id="style-area" aria-pressed="false">Area</button>
+            <button type="button" id="fullscreen" aria-pressed="false" title="Full screen (Esc to leave)">⛶ Full screen</button>
+          </div>
+        </div>
+        <div id="chart"></div>
+      </section>
+      <div id="panels"></div>
+    </main>
+    <div id="summary-live" class="sr-only" aria-live="polite"></div>
+    <footer>
+      <a href="https://github.com/Zobiashaikh/tracechart">GitHub</a>
+      <a href="https://github.com/Zobiashaikh/tracechart/blob/master/README.md">README</a>
+      <a href="https://github.com/Zobiashaikh/tracechart/blob/master/API.md">API.md</a>
+      <a href="https://github.com/Zobiashaikh/tracechart/blob/master/DECISIONS.md">DECISIONS.md</a>
+      <a href="/llms.txt">/llms.txt</a>
+      <a href="/openapi.json">/openapi.json</a>
+    </footer>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

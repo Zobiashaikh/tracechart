@@ -1,4 +1,5 @@
 import { bucketStart, lowerBound } from '../model/series';
+import { areaPoints, referenceLine, tooltipPosition } from './overlay';
 import { createPriceScale, createTimeScale, priceRange, priceTicks, timeTicks } from '../scale/scale';
 import type { TrustEvent } from '../model/trust';
 import { lastPriceLine } from './lastPrice';
@@ -6,15 +7,16 @@ import { LANE_OFFSET, MARKER_HALF, placeMarkers } from './markers';
 import { AXIS_BOTTOM, AXIS_RIGHT, type Frame, type Renderer } from './renderer';
 
 const COLORS = {
-  background: '#0f1218',
-  grid: '#1d222c',
-  border: '#2c3340',
+  background: 'transparent', // the page's card shows through
+  grid: 'rgba(255, 255, 255, 0.06)',
+  border: 'rgba(255, 255, 255, 0.12)',
   text: '#9aa4b5',
   bright: '#e6eaf2',
   up: '#26a69a',
   down: '#ef5350',
   cross: '#6b7486',
   label: '#2c3340',
+  accent: '#d7a6e8',
 };
 const FONT = '12px system-ui, sans-serif';
 
@@ -44,11 +46,10 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       canvas.style.height = `${height}px`;
     },
 
-    draw({ candles, view, intervalMs, pointer, events, highlight }: Frame) {
+    draw({ candles, view, intervalMs, pointer, events, highlight, style = 'candles', reference = null }: Frame) {
       const c = context;
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
-      c.fillStyle = COLORS.background;
-      c.fillRect(0, 0, width, height);
+      c.clearRect(0, 0, width, height);
       c.font = FONT;
       c.textBaseline = 'middle';
 
@@ -101,7 +102,30 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       const fine = intervalMs < 60_000;
       const minHeight = fine ? 2 : pixel;
       const body = fine ? Math.max(4, snap(slot * 0.8)) : Math.max(pixel, snap(slot * 0.7));
-      for (let i = start; i < end; i++) {
+      if (style === 'area') {
+        const points = areaPoints(candles, start, end, (t) => time.toX(t + intervalMs / 2), price.toY);
+        if (points.length) {
+          const topY = Math.min(...points.map(([, y]) => y));
+          const fill = c.createLinearGradient(0, topY, 0, plotHeight);
+          fill.addColorStop(0, 'rgba(215, 166, 232, 0.35)');
+          fill.addColorStop(1, 'rgba(215, 166, 232, 0)');
+          c.beginPath();
+          points.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
+          c.lineTo(points[points.length - 1][0], plotHeight);
+          c.lineTo(points[0][0], plotHeight);
+          c.closePath();
+          c.fillStyle = fill;
+          c.fill();
+          c.beginPath();
+          points.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
+          c.strokeStyle = COLORS.accent;
+          c.lineWidth = 2;
+          c.lineJoin = 'round';
+          c.lineCap = 'round';
+          c.stroke();
+        }
+      }
+      for (let i = style === 'area' ? end : start; i < end; i++) {
         const candle = candles[i];
         const x = time.toX(candle.time + intervalMs / 2);
         c.fillStyle = candle.close >= candle.open ? COLORS.up : COLORS.down;
@@ -130,6 +154,22 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         c.fillText(text, x + 6, y);
       };
 
+      // 24h reference: dotted, with its tag inside the plot on the right.
+      const ref = referenceLine(reference, intervalMs, price.toY, plotHeight);
+      if (ref) {
+        c.save();
+        c.strokeStyle = 'rgba(236, 228, 240, 0.45)';
+        c.setLineDash([1, 4]);
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(0, snap(ref.y) + 0.5 / ratio);
+        c.lineTo(plotWidth, snap(ref.y) + 0.5 / ratio);
+        c.stroke();
+        c.restore();
+        // Tag just under its line, never over the readout row at the top.
+        label(ref.text, plotWidth - c.measureText(ref.text).width - 18, Math.min(Math.max(ref.y + 12, 40), plotHeight - 10), 'rgba(40, 30, 46, 0.9)');
+      }
+
       // Last-price line: dashed across the plot, with an arrow in the tag so colour is not the only clue.
       const last = lastPriceLine(candles, price.toY, plotHeight, decimals);
       if (last) {
@@ -143,7 +183,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         c.lineTo(plotWidth, snap(last.y) + 0.5 / ratio);
         c.stroke();
         c.restore();
-        label(last.text, plotWidth + 1, Math.min(Math.max(last.y, 10), plotHeight - 10), color, COLORS.background);
+        label(last.text, plotWidth + 1, Math.min(Math.max(last.y, 10), plotHeight - 10), color, '#120d14');
       }
 
       // The OHLC readout follows the mouse, or shows the latest candle.
@@ -161,6 +201,43 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       }
 
       const shown = candles[lowerBound(candles, shownTime)];
+      if (pointer && shown && shown.time === shownTime && pointer.x >= 0 && pointer.x < plotWidth && pointer.y >= 0 && pointer.y < plotHeight) {
+        // A glowing dot on the close and a small card with the bar's numbers, kept inside the plot.
+        const dotX = time.toX(shown.time + intervalMs / 2);
+        const dotY = price.toY(shown.close);
+        c.save();
+        c.shadowColor = COLORS.accent;
+        c.shadowBlur = 12;
+        c.fillStyle = COLORS.accent;
+        c.beginPath();
+        c.arc(dotX, dotY, 4, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+        const f = (n: number) => n.toFixed(2);
+        const change = shown.close - shown.open;
+        const pct = shown.open ? (change / shown.open) * 100 : 0;
+        const lines = [
+          `${day(shown.time)} ${clock(shown.time, intervalMs < 60_000)} UTC`,
+          `O ${f(shown.open)}   H ${f(shown.high)}`,
+          `L ${f(shown.low)}   C ${f(shown.close)}`,
+          `${change >= 0 ? '▲' : '▼'} ${change >= 0 ? '+' : ''}${f(change)} (${change >= 0 ? '+' : ''}${pct.toFixed(2)}%)`,
+        ];
+        const boxW = Math.max(...lines.map((line) => c.measureText(line).width)) + 20;
+        const boxH = lines.length * 17 + 12;
+        const at = tooltipPosition(pointer.x, pointer.y, boxW, boxH, plotWidth, plotHeight);
+        c.fillStyle = 'rgba(28, 20, 32, 0.92)';
+        c.strokeStyle = 'rgba(215, 166, 232, 0.35)';
+        c.beginPath();
+        if (c.roundRect) c.roundRect(at.x, at.y, boxW, boxH, 10);
+        else c.rect(at.x, at.y, boxW, boxH);
+        c.fill();
+        c.stroke();
+        c.textAlign = 'left';
+        lines.forEach((line, k) => {
+          c.fillStyle = k === 3 ? (change >= 0 ? COLORS.up : COLORS.down) : k === 0 ? COLORS.text : COLORS.bright;
+          c.fillText(line, at.x + 10, at.y + 14 + k * 17);
+        });
+      }
       c.textAlign = 'left';
       c.fillStyle = COLORS.bright;
       const stamp = `${clock(shownTime, intervalMs < 60_000)} UTC`;

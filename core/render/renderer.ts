@@ -12,7 +12,13 @@ export interface Frame {
   events: readonly TrustEvent[];
   /** The marker to explain in a tooltip (hovered or tapped), or null. */
   highlight: TrustEvent | null;
+  /** Candlesticks (default) or an Area line through the closes. */
+  style?: ChartStyle;
+  /** The price 24 hours ago, drawn as a dotted line on 1m to 1h; null for none. */
+  reference?: number | null;
 }
+
+export type ChartStyle = 'candles' | 'area';
 
 /** Anything that can draw a chart (Canvas here, something else in a port). */
 export interface Renderer {

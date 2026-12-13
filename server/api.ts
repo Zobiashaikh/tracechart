@@ -6,6 +6,7 @@ import type { Candle } from '../core/model/types';
 import { getContext } from '../core/view/context';
 import type { CandleResponse } from './candles';
 import { LLMS_TXT } from './llms';
+import { OPENAPI } from './openapi';
 
 export const SYMBOLS = ['BTC/USD'];
 export const INTERVALS: Record<string, number> = {
@@ -55,7 +56,7 @@ export function clientAddress(request: IncomingMessage, trustProxy: boolean): st
   return request.socket.remoteAddress ?? 'unknown';
 }
 
-export const isApiPath = (path: string) => path === '/api' || path.startsWith('/api/') || path === '/llms.txt';
+export const isApiPath = (path: string) => path === '/api' || path.startsWith('/api/') || path === '/llms.txt' || path === '/openapi.json';
 
 export interface ApiOptions {
   /** One-minute candles for a symbol, sorted oldest first. */
@@ -210,6 +211,7 @@ export function createApi({ loadMinutes, loadNative, feed, secret = () => '', ra
         throw new ApiError(400, 'BAD_REQUEST', 'Malformed URL');
       }
       if (url.pathname === '/llms.txt') return send(response, 200, LLMS_TXT);
+      if (url.pathname === '/openapi.json') return send(response, 200, OPENAPI);
       const route = Object.hasOwn(routes, url.pathname) ? routes[url.pathname] : undefined;
       if (!route) throw new ApiError(404, 'NOT_FOUND', 'Unknown endpoint; see /llms.txt');
       send(response, 200, await route(url.searchParams));

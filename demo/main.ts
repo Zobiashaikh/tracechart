@@ -7,6 +7,7 @@ import { createLiveSession } from '../core/live/session';
 import { ARRIVAL_MS, ARRIVAL_NOTE } from '../core/model/arrival';
 import { TIMEFRAMES } from '../core/model/combine';
 import type { CandleResponse } from '../server/candles';
+import { LINK_INTERVALS, parseViewQuery, windowQuery } from '../core/view/link';
 
 const element = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const statusLine = element('#status');
@@ -56,11 +57,12 @@ async function loadTimeframeHistory(intervalMs: number) {
   showStatus();
 }
 
+let chartStyle: 'candles' | 'area' = 'candles';
 const waits = new Set<number>(); // the session's retry waits, so a teardown can cancel them
-let chart: Chart;
+let chart!: Chart; // assigned by build() below
 let session: ReturnType<typeof createLiveSession>;
 function build() {
-  chart = createChart(chartHost);
+  chart = createChart(chartHost, { panelHost: element('#panels'), style: chartStyle });
   session = createLiveSession({
     chart,
     loadHistory: () => fetchCandles(),
@@ -110,7 +112,9 @@ function connect() {
   };
   next.onmessage = (event) => {
     lastMessageAt = Date.now();
-    session.message(JSON.parse(String(event.data)));
+    const message = JSON.parse(String(event.data));
+    session.message(message);
+    if (message.type === 'tick' && mode === 'live') showPrice(message.price);
     showBadge();
   };
   next.onclose = drop;
@@ -137,6 +141,7 @@ function showBadge() {
   const state = mode === 'replay' ? 'REPLAY' : session.badge();
   badge.textContent = state;
   badge.dataset.state = state;
+  priceState.textContent = priceState.dataset.state = mode === 'replay' ? 'Simulated' : state;
   chart.setConnectionState(mode === 'replay' ? (replay?.state() ?? 'replay') : state.toLowerCase());
 }
 
@@ -207,6 +212,7 @@ const startTicker = () =>
     // Our server sends something every 10 seconds; long silence means the connection is dead.
     if (mode === 'live' && socket && Date.now() - lastMessageAt > 30_000) drop();
     showBadge();
+    keepLinkAndSummary();
   }, 1000);
 let ticker = startTicker();
 
@@ -232,7 +238,142 @@ for (const [name, intervalMs] of [['1s live', ARRIVAL_MS], ...Object.entries(TIM
   buttons.appendChild(button);
 }
 const arrivalButton = timeframeButtons.get(ARRIVAL_MS)!;
-selectTimeframe(TIMEFRAMES['1m']);
+// A view link (?interval=&from=&to=) opens that exact window; bad values are ignored.
+const linked = parseViewQuery(location.search);
+selectTimeframe(linked && timeframeButtons.has(linked.intervalMs) ? linked.intervalMs : TIMEFRAMES['1m']);
+if (linked && timeframeButtons.has(linked.intervalMs)) chart.showWindow(linked.from, linked.to);
+
+// ---- Live price card: only derived numbers are kept, never the candles ----
+const priceBox = element('#pc-price');
+const priceChange = element('#pc-change');
+const priceRange = element('#pc-range');
+const priceState = element('#pc-state');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let lastPrice: number | null = null;
+let flashTimer: number | undefined;
+let day: { ago: number; high: number; low: number } | null = null; // 24h reference from our own history
+
+function showPrice(price: number) {
+  const before = lastPrice;
+  lastPrice = price;
+  const text = money(price);
+  const old = before === null ? '' : money(before);
+  const direction = before === null || price === before ? '' : price > before ? 'up' : 'down';
+  const arrow = document.createElement('span');
+  arrow.className = 'pc-arrow';
+  arrow.textContent = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '';
+  const digits = [...text].map((char, i) => {
+    const span = document.createElement('span');
+    span.className = 'd';
+    span.textContent = char;
+    // Only the digits that changed flash (aligned from the right when the length changes).
+    const j = i - (text.length - old.length);
+    if (direction && !reducedMotion.matches && (j < 0 || old[j] !== char)) span.classList.add(direction);
+    return span;
+  });
+  const unit = document.createElement('span');
+  unit.className = 'unit';
+  unit.textContent = 'USD';
+  priceBox.replaceChildren(arrow, ...digits, unit);
+  clearTimeout(flashTimer); // one timer at most
+  if (direction) flashTimer = window.setTimeout(() => priceBox.querySelectorAll('.d').forEach((d) => d.classList.remove('up', 'down')), 600);
+  if (day) {
+    day.high = Math.max(day.high, price);
+    day.low = Math.min(day.low, price);
+  }
+  showDay();
+}
+
+function showDay() {
+  if (!day) return;
+  const now = lastPrice;
+  if (now !== null) {
+    const change = now - day.ago;
+    const pct = (change / day.ago) * 100;
+    const sign = change >= 0 ? '+' : '−';
+    priceChange.textContent = `${change >= 0 ? '▲' : '▼'} 24h ${sign}${money(Math.abs(change))} USD (${sign}${Math.abs(pct).toFixed(2)}%)`;
+    priceChange.className = `pc-change ${change >= 0 ? 'up' : 'down'}`;
+  }
+  priceRange.textContent = `24h high ${money(day.high)} · 24h low ${money(day.low)}`;
+}
+
+async function loadDay() {
+  if (mode !== 'live') return;
+  try {
+    const candles = await fetchCandles(1441);
+    if (mode !== 'live' || candles.length < 2) return;
+    const last = candles[candles.length - 1];
+    const from = last.time - 24 * 3_600_000;
+    const recent = candles.filter((c) => c.time >= from);
+    day = { ago: recent[0].open, high: Math.max(...recent.map((c) => c.high)), low: Math.min(...recent.map((c) => c.low)) };
+    if (lastPrice === null) showPrice(last.close);
+    else showDay();
+    chart.setReference?.(day.ago);
+  } catch {
+    // Keep the last numbers; the next refresh tries again.
+  }
+}
+const startDayTimer = () => window.setInterval(() => void loadDay(), 60_000);
+let dayTimer = startDayTimer();
+void loadDay();
+
+// ---- Page address follows the view (at most once a second), and a screen-reader summary ----
+const liveSummary = element('#summary-live');
+let lastSpoken = 0;
+function keepLinkAndSummary() {
+  if (mode !== 'live') return;
+  const context = chart.getContext();
+  if (Object.hasOwn(LINK_INTERVALS, context.interval)) {
+    const search = `?${windowQuery(context.symbol, context.interval, context.window.from, context.window.to)}`;
+    if (search !== location.search) history.replaceState(history.state, '', search); // no reload, no new entry
+  }
+  // Read out at most every 5 seconds, and only when the sentence changed.
+  if (Date.now() - lastSpoken >= 5000 && context.summary !== liveSummary.textContent) {
+    liveSummary.textContent = context.summary;
+    lastSpoken = Date.now();
+  }
+}
+
+// ---- Candles | Area, and full screen ----
+const styleButtons = { candles: element<HTMLButtonElement>('#style-candles'), area: element<HTMLButtonElement>('#style-area') };
+function selectStyle(next: 'candles' | 'area') {
+  chartStyle = next;
+  for (const [name, button] of Object.entries(styleButtons)) button.setAttribute('aria-pressed', String(name === next));
+  chart.setStyle(next);
+}
+styleButtons.candles.onclick = () => selectStyle('candles');
+styleButtons.area.onclick = () => selectStyle('area');
+
+const chartCard = element('#chart-card');
+const fullButton = element<HTMLButtonElement>('#fullscreen');
+const isFull = () => document.fullscreenElement === chartCard || chartCard.classList.contains('full');
+function showFull() {
+  fullButton.setAttribute('aria-pressed', String(isFull()));
+  fullButton.textContent = isFull() ? '✕ Exit full screen' : '⛶ Full screen';
+  chart.resize();
+}
+fullButton.onclick = async () => {
+  if (isFull()) {
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    chartCard.classList.remove('full');
+  } else {
+    try {
+      await chartCard.requestFullscreen();
+    } catch {
+      chartCard.classList.add('full'); // fallback: fixed position over the page
+    }
+  }
+  showFull();
+};
+// Property handlers (not addEventListener), so a rebuild never stacks listeners.
+document.onfullscreenchange = showFull;
+document.onkeydown = (event) => {
+  if (event.key === 'Escape' && chartCard.classList.contains('full')) {
+    chartCard.classList.remove('full');
+    showFull();
+  }
+};
 
 connect();
 showBadge();
@@ -244,6 +385,8 @@ function pauseDemo() {
   session.stop();
   closeLive();
   for (const id of waits) clearTimeout(id);
+  clearTimeout(flashTimer);
+  clearInterval(dayTimer);
   waits.clear();
 }
 
@@ -276,13 +419,16 @@ proofButton.onclick = () => {
   historyError = null;
   selectTimeframe(activeInterval);
   ticker = startTicker();
+  dayTimer = startDayTimer();
   attempt = 0;
   connect();
+  void loadDay();
   showStatus();
   showBadge();
 };
 
 import.meta.hot?.dispose(() => {
+  document.onfullscreenchange = document.onkeydown = null;
   pauseDemo();
   buttons.replaceChildren();
   chart.destroy();

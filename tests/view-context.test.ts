@@ -55,3 +55,31 @@ test('quality comes from Trust Trace, as in the chart', () => {
   assert.deepEqual(context.quality, { gaps: 1, duplicatesIgnored: 1, outOfOrderIgnored: 1, disconnects: 0 });
   assert.match(context.summary, /1 gap in the data/);
 });
+
+test('agent link round trip: the server answer for the copied URL equals getContext() of the view', async () => {
+  const { createApi } = await import('../server/api');
+  const { windowQuery } = await import('../core/view/link');
+  const { createServer } = await import('node:http');
+  const handler = createApi({ loadMinutes: async () => CANDLES, feed: () => ({ state: 'live', lastTickAt: null, disconnects: [] }) });
+  const server = createServer((request, response) => void handler(request, response)).listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    for (const view of [latestView(data, 5), pan(latestView(data, 5), 0.3, data), { from: at(0) + 0.4, to: at(7) + 0.6, pinned: false }]) {
+      const browser = contextOf(view);
+      const url = `http://localhost:${(server.address() as { port: number }).port}/api/chart-context?${windowQuery('BTC/USD', browser.interval, browser.window.from, browser.window.to)}`;
+      const answer = await (await fetch(url)).json();
+      const strip = ({ generatedAt: _g, ...rest }: Record<string, unknown>) => rest;
+      assert.deepEqual(strip(answer), strip(browser as unknown as Record<string, unknown>));
+    }
+  } finally {
+    server.close();
+  }
+});
+
+test('view links: strict reading of ?interval=&from=&to=', async () => {
+  const { parseViewQuery } = await import('../core/view/link');
+  assert.deepEqual(parseViewQuery(`?interval=5min&from=${at(0)}&to=${at(30)}`), { interval: '5min', intervalMs: 300_000, from: at(0), to: at(30) });
+  for (const bad of ['', '?interval=2min&from=1&to=2', `?interval=1min&from=${at(5)}&to=${at(1)}`, '?interval=1min&from=-1&to=5', '?interval=1min&from=1e5&to=2e5', '?interval=1min&from=1', '?interval=1s-arrival&from=1&to=2']) {
+    assert.equal(parseViewQuery(bad), null, bad);
+  }
+});

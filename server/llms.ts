@@ -13,5 +13,5 @@ Errors: {"error":"message","code":"BAD_SYMBOL|BAD_INTERVAL|BAD_RANGE|BAD_REQUEST
 Live: WebSocket /ws sends {"type":"tick","time":<epoch SECONDS, minute-rounded>,"price":n,"at":<server arrival epoch ms>},
   {"type":"status","state":"live|reconnecting|offline"}, {"type":"recent","ticks":[{time,price,at}]} once on connect,
   {"type":"backfill","candles":[...]} after a feed outage.
-Limits: 600 requests per minute per IP (HTTP 429). Only BTC/USD is available. Full docs: API.md in the repository.
+Limits: 600 requests per minute per IP (HTTP 429). Only BTC/USD is available. Docs: /openapi.json, API.md.
 `;

@@ -283,3 +283,15 @@ test('the key never appears in any response', () => {
   assert.ok(everything.length > 30);
   for (const text of everything) assert.ok(!text.includes(KEY), text.slice(0, 200));
 });
+
+test('GET /openapi.json describes the same contract', async () => {
+  const response = await get('/openapi.json');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type')!, /^application\/json/);
+  const spec = response.json();
+  assert.equal(spec.openapi, '3.1.0');
+  assert.deepEqual(Object.keys(spec.paths), ['/api/health', '/api/candles', '/api/chart-context']);
+  assert.ok(spec.components.schemas.Error.properties.code.enum.includes('RATE_LIMITED'));
+  assert.match(spec.info.description, /\/ws/);
+  assert.match((await get('/llms.txt')).text, /\/openapi\.json/);
+});

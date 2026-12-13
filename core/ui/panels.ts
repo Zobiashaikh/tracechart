@@ -1,6 +1,7 @@
 // The Trust and Agent View panels beside the chart. They hold only what they show, never the series.
 import { TRUST_KINDS, TRUST_LETTERS, TRUST_NAMES, type TrustCounts, type TrustEvent } from '../model/trust';
 import type { ChartContext } from '../view/context';
+import { LINK_INTERVALS, windowQuery } from '../view/link';
 
 export const PANEL_CSS = `
 .tc-root { display: flex; width: 100%; height: 100%; min-height: 0; }
@@ -20,6 +21,8 @@ export const PANEL_CSS = `
 .tc-summary { margin: 6px 0; color: #e6eaf2; }
 .tc-json { margin: 6px 0 2px; padding: 6px; background: #0b0e13; border: 1px solid #1d222c; border-radius: 4px;
   max-height: 320px; overflow: auto; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+.tc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tc-side button:disabled { opacity: 0.45; cursor: not-allowed; }
 .tc-side button { background: #1d222c; color: #e6eaf2; border: 1px solid #2c3340; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
 @media (max-width: 760px) {
   .tc-root { flex-direction: column; }
@@ -75,35 +78,53 @@ export function createTrustPanel() {
   };
 }
 
+const ONLY_HERE = '1s arrival view exists only in this browser';
+
 export function createAgentPanel() {
   const root = element('details');
   root.open = true;
   const summary = element('summary', '', 'Agent View');
   const sentence = element('p', 'tc-summary');
   const copy = element('button', '', 'Copy JSON');
+  const agentLink = element('button', '', 'Copy agent link');
+  agentLink.title = 'The /api/chart-context address for exactly this window';
+  const viewLink = element('button', '', 'Copy view link');
+  viewLink.title = 'A link that opens this page at exactly this window';
   const code = element('pre', 'tc-json');
-  root.append(summary, sentence, copy, code);
+  const actions = element('div', 'tc-actions');
+  actions.append(copy, agentLink, viewLink);
+  root.append(summary, sentence, actions, code);
   const listeners = new AbortController();
   let shown = '';
-  let reset: ReturnType<typeof setTimeout> | undefined;
+  let agentUrl = '';
+  let viewUrl = '';
+  const resets = new Set<ReturnType<typeof setTimeout>>();
 
-  copy.addEventListener(
-    'click',
-    () => {
-      const done = (label: string) => {
-        // The clipboard can answer after destroy(); start no timer then.
-        if (listeners.signal.aborted) return;
-        copy.textContent = label;
-        clearTimeout(reset);
-        reset = setTimeout(() => (copy.textContent = 'Copy JSON'), 1500);
-      };
-      navigator.clipboard?.writeText(shown).then(
-        () => done('Copied'),
-        () => done('Copy failed'),
-      ) ?? done('Copy failed');
-    },
-    { signal: listeners.signal },
-  );
+  // Each button copies text and says so for 1.5 s.
+  const copier = (button: HTMLButtonElement, label: string, text: () => string) =>
+    button.addEventListener(
+      'click',
+      () => {
+        const done = (result: string) => {
+          // The clipboard can answer after destroy(); start no timer then.
+          if (listeners.signal.aborted) return;
+          button.textContent = result;
+          const reset = setTimeout(() => {
+            resets.delete(reset);
+            button.textContent = label;
+          }, 1500);
+          resets.add(reset);
+        };
+        navigator.clipboard?.writeText(text()).then(
+          () => done('Copied'),
+          () => done('Copy failed'),
+        ) ?? done('Copy failed');
+      },
+      { signal: listeners.signal },
+    );
+  copier(copy, 'Copy JSON', () => shown);
+  copier(agentLink, 'Copy agent link', () => agentUrl);
+  copier(viewLink, 'Copy view link', () => viewUrl);
 
   return {
     element: root,
@@ -114,10 +135,20 @@ export function createAgentPanel() {
       shown = text;
       sentence.textContent = context.summary;
       code.textContent = text;
+      const linkable = Object.hasOwn(LINK_INTERVALS, context.interval);
+      const query = windowQuery(context.symbol, context.interval, context.window.from, context.window.to);
+      const origin = typeof location === "undefined" ? "" : location.origin;
+      agentUrl = linkable ? `${origin}/api/chart-context?${query}` : "";
+      viewUrl = linkable ? `${origin}${typeof location === "undefined" ? "/" : location.pathname}?${query}` : "";
+      for (const button of [agentLink, viewLink]) {
+        button.disabled = !linkable;
+        button.title = linkable ? (button === agentLink ? 'The /api/chart-context address for exactly this window' : 'A link that opens this page at exactly this window') : ONLY_HERE;
+      }
     },
     destroy() {
       listeners.abort();
-      clearTimeout(reset);
+      for (const reset of resets) clearTimeout(reset);
+      resets.clear();
     },
   };
 }

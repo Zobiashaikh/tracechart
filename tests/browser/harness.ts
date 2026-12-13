@@ -54,7 +54,7 @@ function exercise(): Chart {
   pointer(canvas, 'pointerup', 400, 470);
   canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: 400, clientY: 200, bubbles: true, cancelable: true }));
   pointer(canvas, 'pointerleave', 0, 0);
-  (host.querySelector('.tc-side button') as HTMLButtonElement | null)?.click(); // Copy JSON
+  for (const button of host.querySelectorAll<HTMLButtonElement>('.tc-side button')) button.click(); // Copy JSON and both links
   chart.getContext();
   chart.getTrustTrace();
   chart.resize();

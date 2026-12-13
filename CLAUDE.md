@@ -83,5 +83,5 @@ Pure layers have no DOM, so they can be ported to Flutter.
 - `npm run capture` : record 30 raw feed messages into `captures/` (gitignored)
 - `npm run typecheck` : check the TypeScript (pure layers are checked without DOM)
 - `npm test` : unit tests (`tests/`)
-- `npm run test:browser` : destroy() proof + data hygiene in headless Edge/Chrome (`-- --soak` adds a 2-minute heap soak)
+- `npm run test:browser` : destroy() proof + data hygiene in headless Edge/Chrome (`-- --soak` adds a heap soak; `SOAK_MS` sets its length, default 120000)
 - `npm run check:layout` : phone + desktop layout, touch and layout-shift check with live data; screenshots in `captures/layout/`

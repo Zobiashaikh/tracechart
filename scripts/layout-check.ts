@@ -40,8 +40,21 @@ async function waitFor(browser: Browser, expression: string, ms: number) {
 /** The visible time window, read from the Agent View JSON (what the user sees in the panel). */
 const visibleWindow = `(() => { const c = JSON.parse(document.querySelector('.tc-json').textContent); return c.window.from + '-' + c.window.to; })()`;
 
+/** Touch gestures as pointer events (pointerType "touch") inside the page: the chart's input listens to these.
+ * (CDP Input.dispatchTouchEvent never answered in headless Edge here.) */
 async function touch(browser: Browser, type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) {
-  await browser.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const kind = type === 'touchStart' ? 'pointerdown' : type === 'touchMove' ? 'pointermove' : 'pointerup';
+  await browser.evaluate(`(() => {
+    const canvas = document.querySelector('.tc-plot canvas');
+    const points = ${JSON.stringify(points)};
+    const ids = points.length ? points.map((_, i) => i + 1) : (window.__touchIds || []);
+    if ('${kind}' !== 'pointerup') window.__touchIds = ids;
+    ids.forEach((id, i) => {
+      const [x, y] = points[i] || window.__lastTouch?.[id] || [0, 0];
+      window.__lastTouch = { ...(window.__lastTouch || {}), [id]: [x, y] };
+      canvas.dispatchEvent(new PointerEvent('${kind}', { pointerId: id, pointerType: 'touch', isPrimary: i === 0, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
+    });
+  })()`);
 }
 
 async function viewport(name: string, width: number, height: number, phone: boolean) {
@@ -73,7 +86,8 @@ async function viewport(name: string, width: number, height: number, phone: bool
     check(
       `${name}: panels readable`,
       `panel ${layout.side.width}px wide, y ${layout.side.top}-${layout.side.bottom}, text ${layout.side.font}px`,
-      layout.side.width >= Math.min(300, width - 20) && layout.side.bottom <= height + 1 && layout.side.font >= 11,
+      // On the phone the panels are cards further down the page (scroll down); on desktop they fit on screen.
+      layout.side.width >= Math.min(300, width - 40) && (phone || layout.side.bottom <= height + 1) && layout.side.font >= 11,
     );
     await screenshot(browser, `${name}-live`);
 
@@ -99,7 +113,7 @@ async function viewport(name: string, width: number, height: number, phone: bool
       await touch(browser, 'touchStart', [[cx - 30, cy], [cx + 30, cy]]);
       for (let k = 1; k <= 8; k++) await touch(browser, 'touchMove', [[cx - 30 - k * 12, cy], [cx + 30 + k * 12, cy]]);
       await touch(browser, 'touchEnd', []);
-      await sleep(600);
+      await sleep(1500); // the Agent View text refreshes on its own timer
       let after = await browser.evaluate<string>(visibleWindow);
       check(`${name}: two-finger pinch zooms`, `window ${before} -> ${after}`, before !== after);
 
@@ -107,7 +121,7 @@ async function viewport(name: string, width: number, height: number, phone: bool
       await touch(browser, 'touchStart', [[cx - 60, cy]]);
       for (let k = 1; k <= 8; k++) await touch(browser, 'touchMove', [[cx - 60 + k * 15, cy]]);
       await touch(browser, 'touchEnd', []);
-      await sleep(600);
+      await sleep(1500); // the Agent View text refreshes on its own timer
       after = await browser.evaluate<string>(visibleWindow);
       check(`${name}: one-finger drag pans`, `window ${before} -> ${after}`, before !== after);
       await screenshot(browser, `${name}-after-touch`);

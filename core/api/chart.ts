@@ -6,7 +6,7 @@ import { createTrustTrace, trustQuality, type TrustEvent } from '../model/trust'
 import type { Candle, Outcome, Update } from '../model/types';
 import { createCanvasRenderer } from '../render/canvas';
 import { markerAt } from '../render/markers';
-import { AXIS_BOTTOM, AXIS_RIGHT, type Frame } from '../render/renderer';
+import { AXIS_BOTTOM, AXIS_RIGHT, type ChartStyle, type Frame } from '../render/renderer';
 import { createAgentPanel, createTrustPanel, PANEL_CSS } from '../ui/panels';
 import { getContext, viewWindow, type ChartContext } from '../view/context';
 import { follow, latestView, pan, zoom, type DataBounds, type View } from '../view/viewport';
@@ -20,6 +20,10 @@ export interface ChartOptions {
   symbol?: string;
   /** Show the Trust and Agent View panels beside the chart (default true). */
   panels?: boolean;
+  /** Put the panels in this element instead of beside the chart (they are still removed by destroy()). */
+  panelHost?: HTMLElement;
+  /** 'candles' (default) or 'area'. */
+  style?: ChartStyle;
   /** Receives the result of every ingested item. */
   onOutcome?: (outcome: Outcome) => void;
 }
@@ -45,6 +49,12 @@ export interface Chart {
   getTrustTrace(): TrustEvent[];
   /** The Viewport Contract for exactly what is visible now. */
   getContext(): ChartContext;
+  /** Candlesticks or an Area line through the closes. */
+  setStyle(style: ChartStyle): void;
+  /** Open at this time window (epoch ms) once data is there, for example from a view link. */
+  showWindow(from: number, to: number): void;
+  /** The price 24 hours ago: a dotted line on 1m to 1h timeframes; null removes it. */
+  setReference(price: number | null): void;
   resize(): void;
   destroy(): void;
 }
@@ -78,11 +88,12 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
   root.append(style, plot);
   const trustPanel = options.panels === false ? null : createTrustPanel();
   const agentPanel = options.panels === false ? null : createAgentPanel();
+  let side: HTMLElement | null = null;
   if (trustPanel && agentPanel) {
-    const side = document.createElement('aside');
+    side = document.createElement('aside');
     side.className = 'tc-side';
     side.append(trustPanel.element, agentPanel.element);
-    root.appendChild(side);
+    (options.panelHost ?? root).appendChild(side);
   }
   container.appendChild(root);
   const renderer = createCanvasRenderer(canvas);
@@ -93,6 +104,10 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
   const arrival = createArrivalSeries();
   let intervalMs = baseIntervalMs;
   let candles: Candle[] = [];
+  let chartStyle: ChartStyle = options.style === 'area' ? 'area' : 'candles';
+  let reference: number | null = null;
+  let pendingWindow: { from: number; to: number } | null = null; // from a view link, applied when data arrives
+  let windowLocked = false; // a link's window survives the 1h/1D history arriving
   const provided = new Map<number, Candle[]>(); // provider history per bigger timeframe
   let view: View | null = null;
   let pointer: Frame['pointer'] = null;
@@ -160,7 +175,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       frame = 0;
       const events = trust.events();
       if (tapped && !events.includes(tapped)) tapped = null;
-      renderer.draw({ candles, view: currentView(), intervalMs, pointer, events, highlight: hovered ?? tapped });
+      renderer.draw({ candles, view: currentView(), intervalMs, pointer, events, highlight: hovered ?? tapped, style: chartStyle, reference });
     });
   };
 
@@ -247,7 +262,11 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
     if (!data) view = null;
     else if (!view || lastSeen === undefined) {
       const count = intervalMs === ARRIVAL_MS ? arrivalVisible(plotWidth()) : Math.min(visibleCandles, Math.max(30, candles.length));
-      view = latestView(data, count);
+      if (pendingWindow) {
+        view = { ...pendingWindow, pinned: pendingWindow.to > data.last };
+        pendingWindow = null;
+        windowLocked = true;
+      } else view = latestView(data, count);
     } else view = follow(view, lastSeen, data);
     lastSeen = data?.last;
     invalidate();
@@ -293,6 +312,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       const valid = nextIntervalMs === ARRIVAL_MS || (nextIntervalMs > 0 && nextIntervalMs % baseIntervalMs === 0);
       if (destroyed || !valid) return;
       intervalMs = nextIntervalMs;
+      windowLocked = false;
       view = null;
       lastSeen = undefined;
       changed();
@@ -303,10 +323,30 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
         const sorted = [...history].filter((c) => [c.open, c.high, c.low, c.close].every(Number.isFinite)).sort((a, b) => a.time - b.time);
         provided.set(timeframeMs, sorted);
       } else provided.delete(timeframeMs);
-      if (timeframeMs !== intervalMs) return;
+      if (timeframeMs !== intervalMs || windowLocked) {
+        if (timeframeMs === intervalMs) changed();
+        return;
+      }
       view = null;
       lastSeen = undefined;
       changed();
+    },
+    showWindow(from, to) {
+      if (destroyed || !Number.isFinite(from) || !Number.isFinite(to) || from >= to) return;
+      pendingWindow = { from, to };
+      view = null;
+      lastSeen = undefined;
+      changed();
+    },
+    setStyle(next) {
+      if (destroyed || (next !== 'candles' && next !== 'area') || next === chartStyle) return;
+      chartStyle = next;
+      invalidate();
+    },
+    setReference(price) {
+      if (destroyed) return;
+      reference = price !== null && Number.isFinite(price) ? price : null;
+      invalidate();
     },
     setConnectionState(state) {
       if (state === connection) return;
@@ -326,6 +366,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       detachInput();
       agentPanel?.destroy();
       root.remove();
+      if (options.panelHost) side?.remove(); // panels mounted elsewhere
       base = createSeries(baseIntervalMs);
       trust.clear();
       candles = [];
