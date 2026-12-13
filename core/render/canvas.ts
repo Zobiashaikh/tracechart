@@ -1,4 +1,5 @@
 import { bucketStart, lowerBound } from '../model/series';
+import { palette, type Palette } from './palette';
 import { areaPoints, referenceLine, tooltipPosition } from './overlay';
 import { createPriceScale, createTimeScale, priceRange, priceTicks, timeTicks } from '../scale/scale';
 import type { TrustEvent } from '../model/trust';
@@ -6,18 +7,8 @@ import { lastPriceLine } from './lastPrice';
 import { LANE_OFFSET, MARKER_HALF, placeMarkers } from './markers';
 import { AXIS_BOTTOM, AXIS_RIGHT, type Frame, type Renderer } from './renderer';
 
-const COLORS = {
-  background: 'transparent', // the page's card shows through
-  grid: 'rgba(255, 255, 255, 0.06)',
-  border: 'rgba(255, 255, 255, 0.12)',
-  text: '#9aa4b5',
-  bright: '#e6eaf2',
-  up: '#26a69a',
-  down: '#ef5350',
-  cross: '#6b7486',
-  label: '#2c3340',
-  accent: '#d7a6e8',
-};
+// Filled from the current theme at the start of every draw (colours only, never data).
+const COLORS: Palette = { ...palette('dark') };
 const FONT = '12px system-ui, sans-serif';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -46,7 +37,8 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       canvas.style.height = `${height}px`;
     },
 
-    draw({ candles, view, intervalMs, pointer, events, highlight, style = 'candles', reference = null }: Frame) {
+    draw({ candles, view, intervalMs, pointer, events, highlight, style = 'candles', reference = null, theme = 'dark' }: Frame) {
+      Object.assign(COLORS, palette(theme));
       const c = context;
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
       c.clearRect(0, 0, width, height);
@@ -107,8 +99,8 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         if (points.length) {
           const topY = Math.min(...points.map(([, y]) => y));
           const fill = c.createLinearGradient(0, topY, 0, plotHeight);
-          fill.addColorStop(0, 'rgba(215, 166, 232, 0.35)');
-          fill.addColorStop(1, 'rgba(215, 166, 232, 0)');
+          fill.addColorStop(0, COLORS.areaTop);
+          fill.addColorStop(1, COLORS.areaBottom);
           c.beginPath();
           points.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
           c.lineTo(points[points.length - 1][0], plotHeight);
@@ -158,7 +150,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       const ref = referenceLine(reference, intervalMs, price.toY, plotHeight);
       if (ref) {
         c.save();
-        c.strokeStyle = 'rgba(236, 228, 240, 0.45)';
+        c.strokeStyle = COLORS.reference;
         c.setLineDash([1, 4]);
         c.lineWidth = 1;
         c.beginPath();
@@ -167,7 +159,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         c.stroke();
         c.restore();
         // Tag just under its line, never over the readout row at the top.
-        label(ref.text, plotWidth - c.measureText(ref.text).width - 18, Math.min(Math.max(ref.y + 12, 40), plotHeight - 10), 'rgba(40, 30, 46, 0.9)');
+        label(ref.text, plotWidth - c.measureText(ref.text).width - 18, Math.min(Math.max(ref.y + 12, 40), plotHeight - 10), COLORS.referenceTag);
       }
 
       // Last-price line: dashed across the plot, with an arrow in the tag so colour is not the only clue.
@@ -183,7 +175,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         c.lineTo(plotWidth, snap(last.y) + 0.5 / ratio);
         c.stroke();
         c.restore();
-        label(last.text, plotWidth + 1, Math.min(Math.max(last.y, 10), plotHeight - 10), color, '#120d14');
+        label(last.text, plotWidth + 1, Math.min(Math.max(last.y, 10), plotHeight - 10), color, COLORS.tagText);
       }
 
       // The OHLC readout follows the mouse, or shows the latest candle.
@@ -225,8 +217,8 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         const boxW = Math.max(...lines.map((line) => c.measureText(line).width)) + 20;
         const boxH = lines.length * 17 + 12;
         const at = tooltipPosition(pointer.x, pointer.y, boxW, boxH, plotWidth, plotHeight);
-        c.fillStyle = 'rgba(28, 20, 32, 0.92)';
-        c.strokeStyle = 'rgba(215, 166, 232, 0.35)';
+        c.fillStyle = COLORS.card;
+        c.strokeStyle = COLORS.cardBorder;
         c.beginPath();
         if (c.roundRect) c.roundRect(at.x, at.y, boxW, boxH, 10);
         else c.rect(at.x, at.y, boxW, boxH);
@@ -354,14 +346,14 @@ function drawTrust(
   const boxHeight = lines.length * 16 + 10;
   const left = Math.min(Math.max(4, shown.x - boxWidth / 2), plotWidth - boxWidth - 4);
   const top = plotHeight - boxHeight - 6;
-  c.fillStyle = '#1d222c';
+  c.fillStyle = COLORS.tooltipBg;
   c.strokeStyle = MARKER_COLORS[highlight.severity];
   c.lineWidth = 1;
   c.beginPath();
   c.roundRect(left, top, boxWidth, boxHeight, 4);
   c.fill();
   c.stroke();
-  c.fillStyle = '#e6eaf2';
+  c.fillStyle = COLORS.tooltipText;
   c.textAlign = 'left';
   lines.forEach((line, i) => c.fillText(line, left + 8, top + 13 + i * 16));
 }

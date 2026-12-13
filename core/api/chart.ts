@@ -6,7 +6,7 @@ import { createTrustTrace, trustQuality, type TrustEvent } from '../model/trust'
 import type { Candle, Outcome, Update } from '../model/types';
 import { createCanvasRenderer } from '../render/canvas';
 import { markerAt } from '../render/markers';
-import { AXIS_BOTTOM, AXIS_RIGHT, type ChartStyle, type Frame } from '../render/renderer';
+import { AXIS_BOTTOM, AXIS_RIGHT, type ChartStyle, type Frame, type Theme } from '../render/renderer';
 import { createAgentPanel, createTrustPanel, PANEL_CSS } from '../ui/panels';
 import { getContext, viewWindow, type ChartContext } from '../view/context';
 import { follow, latestView, pan, zoom, type DataBounds, type View } from '../view/viewport';
@@ -24,6 +24,8 @@ export interface ChartOptions {
   panelHost?: HTMLElement;
   /** 'candles' (default) or 'area'. */
   style?: ChartStyle;
+  /** 'dark' (default) or 'light'. */
+  theme?: Theme;
   /** Receives the result of every ingested item. */
   onOutcome?: (outcome: Outcome) => void;
 }
@@ -51,6 +53,8 @@ export interface Chart {
   getContext(): ChartContext;
   /** Candlesticks or an Area line through the closes. */
   setStyle(style: ChartStyle): void;
+  /** Redraws in the other palette; keeps view, timeframe and data. */
+  setTheme(theme: Theme): void;
   /** Open at this time window (epoch ms) once data is there, for example from a view link. */
   showWindow(from: number, to: number): void;
   /** The price 24 hours ago: a dotted line on 1m to 1h timeframes; null removes it. */
@@ -106,6 +110,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
   let candles: Candle[] = [];
   let chartStyle: ChartStyle = options.style === 'area' ? 'area' : 'candles';
   let reference: number | null = null;
+  let theme: Theme = options.theme === 'light' ? 'light' : 'dark';
   let pendingWindow: { from: number; to: number } | null = null; // from a view link, applied when data arrives
   let windowLocked = false; // a link's window survives the 1h/1D history arriving
   const provided = new Map<number, Candle[]>(); // provider history per bigger timeframe
@@ -175,7 +180,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       frame = 0;
       const events = trust.events();
       if (tapped && !events.includes(tapped)) tapped = null;
-      renderer.draw({ candles, view: currentView(), intervalMs, pointer, events, highlight: hovered ?? tapped, style: chartStyle, reference });
+      renderer.draw({ candles, view: currentView(), intervalMs, pointer, events, highlight: hovered ?? tapped, style: chartStyle, reference, theme });
     });
   };
 
@@ -337,6 +342,11 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       view = null;
       lastSeen = undefined;
       changed();
+    },
+    setTheme(next) {
+      if (destroyed || (next !== 'dark' && next !== 'light') || next === theme) return;
+      theme = next;
+      invalidate();
     },
     setStyle(next) {
       if (destroyed || (next !== 'candles' && next !== 'area') || next === chartStyle) return;

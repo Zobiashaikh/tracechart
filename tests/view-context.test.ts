@@ -83,3 +83,14 @@ test('view links: strict reading of ?interval=&from=&to=', async () => {
     assert.equal(parseViewQuery(bad), null, bad);
   }
 });
+
+test('"Copy for AI" text: facts, server link and view link; the 1s view has no links', async () => {
+  const { aiText } = await import('../core/ui/panels');
+  const context = contextOf(latestView(data, 5));
+  const text = aiText(context, 'https://x.test', '/');
+  assert.ok(text.startsWith('This is a live chart view from TraceChart (BTC/USD, 1min).\nFacts about exactly what is on screen (JSON):\n{'));
+  assert.ok(text.includes(`Verify these facts from the server: https://x.test/api/chart-context?symbol=BTC%2FUSD&interval=1min&from=${at(5)}&to=${at(13)}`));
+  assert.ok(text.endsWith(`Open this exact view in a browser: https://x.test/?symbol=BTC%2FUSD&interval=1min&from=${at(5)}&to=${at(13)}`));
+  const arrival = aiText({ ...context, interval: '1s-arrival' }, 'https://x.test', '/');
+  assert.ok(arrival.endsWith('The 1s view is built in this browser only and has no server link.') && !arrival.includes('http'));
+});

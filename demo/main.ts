@@ -14,6 +14,7 @@ const statusLine = element('#status');
 const badge = element('#badge');
 const banner = element('#replay-banner');
 const replayButton = element<HTMLButtonElement>('#replay');
+const replayLabel = replayButton.querySelector('span') ?? replayButton;
 const faults = element('#faults');
 const chartHost = element('#chart');
 const proofButton = element<HTMLButtonElement>('#destroy-proof');
@@ -58,11 +59,12 @@ async function loadTimeframeHistory(intervalMs: number) {
 }
 
 let chartStyle: 'candles' | 'area' = 'candles';
+let chartTheme: 'dark' | 'light' = 'dark'; // always starts dark; not stored anywhere
 const waits = new Set<number>(); // the session's retry waits, so a teardown can cancel them
 let chart!: Chart; // assigned by build() below
 let session: ReturnType<typeof createLiveSession>;
 function build() {
-  chart = createChart(chartHost, { panelHost: element('#panels'), style: chartStyle });
+  chart = createChart(chartHost, { panelHost: element('#panels'), style: chartStyle, theme: chartTheme });
   session = createLiveSession({
     chart,
     loadHistory: () => fetchCandles(),
@@ -159,7 +161,7 @@ async function startReplay() {
   if (activeInterval === ARRIVAL_MS) selectTimeframe(TIMEFRAMES['1m']); // 1s needs live arrivals
   arrivalButton.disabled = true;
   document.body.classList.add('replaying');
-  replayButton.textContent = 'Exit replay';
+  replayLabel.textContent = 'Exit replay';
   statusLine.textContent = 'Loading the last 120 candles...';
   showBadge();
   try {
@@ -190,7 +192,7 @@ function exitReplay() {
   mode = 'live';
   chart.setHistory([]); // drop every simulated candle and event
   document.body.classList.remove('replaying');
-  replayButton.textContent = 'Replay';
+  replayLabel.textContent = 'Replay';
   arrivalButton.disabled = false;
   statusLine.textContent = 'Reconnecting to live data...';
   attempt = 0;
@@ -276,7 +278,8 @@ function showPrice(price: number) {
   unit.className = 'unit';
   unit.textContent = 'USD';
   priceBox.replaceChildren(arrow, ...digits, unit);
-  clearTimeout(flashTimer); // one timer at most
+  clearTimeout(flashTimer);
+  cancelAnimationFrame(resizeFrame); // one timer at most
   if (direction) flashTimer = window.setTimeout(() => priceBox.querySelectorAll('.d').forEach((d) => d.classList.remove('up', 'down')), 600);
   if (day) {
     day.high = Math.max(day.high, price);
@@ -335,6 +338,16 @@ function keepLinkAndSummary() {
   }
 }
 
+// ---- Light / dark: CSS variables for the page, a palette for the canvas ----
+const themeButton = element<HTMLButtonElement>('#theme');
+themeButton.onclick = () => {
+  chartTheme = chartTheme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = chartTheme;
+  themeButton.setAttribute('aria-pressed', String(chartTheme === 'light'));
+  themeButton.querySelector('span')!.textContent = chartTheme === 'light' ? 'Dark mode' : 'Light mode';
+  chart.setTheme(chartTheme);
+};
+
 // ---- Candles | Area, and full screen ----
 const styleButtons = { candles: element<HTMLButtonElement>('#style-candles'), area: element<HTMLButtonElement>('#style-area') };
 function selectStyle(next: 'candles' | 'area') {
@@ -348,10 +361,12 @@ styleButtons.area.onclick = () => selectStyle('area');
 const chartCard = element('#chart-card');
 const fullButton = element<HTMLButtonElement>('#fullscreen');
 const isFull = () => document.fullscreenElement === chartCard || chartCard.classList.contains('full');
+let resizeFrame = 0;
 function showFull() {
   fullButton.setAttribute('aria-pressed', String(isFull()));
   fullButton.textContent = isFull() ? '✕ Exit full screen' : '⛶ Full screen';
-  chart.resize();
+  cancelAnimationFrame(resizeFrame); // at most one waiting
+  resizeFrame = requestAnimationFrame(() => chart.resize()); // after the layout has settled
 }
 fullButton.onclick = async () => {
   if (isFull()) {
@@ -401,7 +416,7 @@ proofButton.onclick = () => {
     stopReplay();
     mode = 'live';
     document.body.classList.remove('replaying');
-    replayButton.textContent = 'Replay';
+    replayLabel.textContent = 'Replay';
     arrivalButton.disabled = false;
   }
   pauseDemo();

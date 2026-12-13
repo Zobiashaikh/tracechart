@@ -16,8 +16,12 @@ export interface Frame {
   style?: ChartStyle;
   /** The price 24 hours ago, drawn as a dotted line on 1m to 1h; null for none. */
   reference?: number | null;
+  /** Colour palette: 'dark' (default) or 'light'. */
+  theme?: Theme;
 }
 
+import type { Theme } from './palette';
+export type { Theme };
 export type ChartStyle = 'candles' | 'area';
 
 /** Anything that can draw a chart (Canvas here, something else in a port). */

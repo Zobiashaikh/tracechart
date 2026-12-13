@@ -126,6 +126,16 @@ async function viewport(name: string, width: number, height: number, phone: bool
       check(`${name}: one-finger drag pans`, `window ${before} -> ${after}`, before !== after);
       await screenshot(browser, `${name}-after-touch`);
     } else {
+      progress(`${name}: full screen and back`);
+      const cardHeight = () => browser.evaluate<number>(`Math.round(document.querySelector('#chart-card').getBoundingClientRect().height)`);
+      const before = await cardHeight();
+      await browser.evaluate(`document.querySelector('#fullscreen').click()`);
+      await sleep(800);
+      const full = await cardHeight();
+      await browser.evaluate(`document.querySelector('#fullscreen').click()`);
+      await sleep(800);
+      const after = await cardHeight();
+      check(`${name}: chart card same size after full screen`, `${before}px -> ${full}px -> ${after}px`, after === before && full > before);
       progress(`${name}: Destroy proof button x3`);
       // Destroy proof button, clicked three times in a row.
       const readouts: string[] = [];
@@ -135,7 +145,8 @@ async function viewport(name: string, width: number, height: number, phone: bool
         await sleep(2500);
       }
       const back = await waitFor(browser, `document.querySelector('#badge')?.textContent === 'LIVE' && !!document.querySelector('.tc-plot canvas')`, 40_000);
-      check(`${name}: Destroy proof x3`, readouts[2].split(' | ')[1], readouts.every((r) => r.startsWith('true')));
+      const firstBad = readouts.find((r) => !r.startsWith('true'));
+      check(`${name}: Destroy proof x3`, (firstBad ?? readouts[2]).split(' | ')[1], !firstBad);
       check(`${name}: live again after the proof`, back ? 'chart rebuilt, badge LIVE' : 'did not come back', back);
       await screenshot(browser, `${name}-after-destroy-proof`);
     }

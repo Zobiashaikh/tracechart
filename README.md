@@ -87,10 +87,11 @@ program can be told precisely what the user is looking at, instead of guessing f
 - **Candles | Area:** Area is a 2 px line through the closes with a soft gradient. Both modes have a glowing
   dot and a small card with time, O H L C and change under the mouse.
 - **Full screen** for the chart card (Esc to leave), and a dotted **24h ago** reference line on 1m to 1h.
-- **Agent round trip:** *Copy agent link* copies the `/api/chart-context` URL for exactly the visible
-  window, and the server answers with the same JSON as `getContext()` (tested). *Copy view link*
-  copies a page address (`?interval=&from=&to=`) that opens the same window; the address bar follows
-  the view at most once a second. Both are off in the 1s view, which exists only in this browser.
+- **Copy for AI:** one button copies a plain-text block: the JSON facts of exactly what is on screen,
+  the `/api/chart-context` URL that returns the same JSON from the server (tested), and a page address
+  (`?interval=&from=&to=`) that reopens the same view; the address bar follows the view at most once a
+  second. In the 1s view only the facts are copied, since that view exists only in this browser.
+  The raw JSON is under "Show raw JSON".
 - **Screen readers:** the Agent View sentence is read out (aria-live, at most every 5 s, only when it changes).
 - Footer links: GitHub, README, API.md, DECISIONS.md, /llms.txt, /openapi.json.
 

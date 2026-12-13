@@ -3,7 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TraceChart · BTC/USD</title>
+    <title>TraceChart · live BTC/USD chart that shows its work</title>
+    <meta name="description" content="A market chart that shows its work. Live BTC/USD, with every feed problem made visible." />
+    <meta property="og:title" content="TraceChart · live BTC/USD chart that shows its work" />
+    <meta property="og:description" content="A market chart that shows its work. Live BTC/USD, with every feed problem made visible." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#120d14" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23c896dc'/%3E%3Crect x='6' y='9' width='4' height='9' fill='%230f7a6f'/%3E%3Crect x='12' y='11' width='4' height='8' fill='%23c62f2c'/%3E%3Crect x='18' y='7' width='4' height='9' fill='%230f7a6f'/%3E%3C/svg%3E" />
     <style>
       :root {
         --accent: #d7a6e8; --accent-2: #b78bd0; --up: #26a69a; --down: #ef5350;
@@ -22,7 +28,14 @@
         backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); min-width: 0;
       }
       header { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-      h1 { margin: 0 auto 0 0; font-size: 18px; font-weight: 650; letter-spacing: 0.01em; }
+      .title { margin-right: auto; }
+      .tagline { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+      .mark { vertical-align: -7px; margin-right: 4px; }
+      .icon { vertical-align: -3px; margin-right: 5px; flex: none; }
+      .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); margin-right: -8px; animation: pulse 1.6s ease-in-out infinite; }
+      @keyframes pulse { 50% { opacity: 0.3; } }
+      @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+      h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: 0.01em; }
       h1 span { color: var(--muted); font-weight: 500; }
       #badge { font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #5b2a2a; }
       #badge[data-state='LIVE'] { background: #12655b; }
@@ -55,7 +68,9 @@
       .chart-card:fullscreen, .chart-card.full { position: fixed; inset: 0; z-index: 10; border-radius: 0; background: #150f18; }
       .card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
       .card-head .pills { margin-left: auto; }
-      #chart { flex: 1; min-height: 0; overflow: hidden; }
+      /* The layout sizes the chart area; the canvas fills it absolutely, so it can never make its card taller. */
+      #chart { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+      #chart > .tc-root { position: absolute; inset: 0; min-height: 0; }
 
       /* Trust and Agent View: two cards in the second row (panels mounted here by createChart). */
       #panels { grid-column: 1 / -1; min-height: 0; }
@@ -64,7 +79,7 @@
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; font: 13px/1.45 Inter, system-ui, sans-serif;
       }
       #panels .tc-side details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; overflow: auto; min-height: 0; backdrop-filter: blur(12px); }
-      #panels .tc-json { max-height: 130px; background: rgba(0, 0, 0, 0.25); border-color: var(--line); border-radius: 10px; }
+      #panels .tc-json { max-height: none; overflow: visible; white-space: pre-wrap; background: rgba(0, 0, 0, 0.25); border-color: var(--line); border-radius: 10px; }
       #panels .tc-side button { border-radius: 999px; margin-right: 6px; }
 
       .price-card { display: flex; flex-direction: column; gap: 10px; }
@@ -89,6 +104,23 @@
       footer a { color: var(--accent); text-decoration: none; }
       footer a:hover { text-decoration: underline; }
 
+      /* Light theme: no purple anywhere; blue accent, white cards. */
+      :root[data-theme='light'] { --accent: #2563eb; --accent-2: #2563eb; --up: #0f9d7a; --down: #d6403c; --card: #ffffff; --line: #e3e6ec; --text: #1b2230; --muted: #5b6578; --pill: #f1f3f7; --code-bg: #f5f6f8; }
+      [data-theme='light'] body { background: #f5f6f8; }
+      [data-theme='light'] .card, [data-theme='light'] #panels .tc-side details { box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      [data-theme='light'] button { background: #ffffff; color: var(--muted); }
+      [data-theme='light'] button:hover { color: var(--text); border-color: #2563eb; }
+      [data-theme='light'] button[aria-pressed='true'] { background: rgba(37, 99, 235, 0.12); border-color: #2563eb; color: #1b2230; }
+      [data-theme='light'] button.arrival { border-color: #2563eb; color: #1d4ed8; }
+      [data-theme='light'] button.arrival[aria-pressed='true'] { background: rgba(37, 99, 235, 0.12); color: #1b2230; }
+      [data-theme='light'] #replay { color: #b45309; border-color: #d97706; }
+      [data-theme='light'] #badge, [data-theme='light'] .pc-state[data-state='LIVE'] { color: #ffffff; }
+      [data-theme='light'] .pc-state { background: #e3e6ec; }
+      [data-theme='light'] .pc-state[data-state='LIVE'] { background: #12655b; }
+      [data-theme='light'] .pc-state[data-state='Simulated'] { background: #f5a524; color: #120d14; }
+      [data-theme='light'] .chart-card:fullscreen, [data-theme='light'] .chart-card.full { background: #ffffff; }
+      [data-theme='light'] #panels .tc-json { background: #f5f6f8; }
+      [data-theme='light'] .mark stop { stop-color: #2563eb; }
       @media (prefers-reduced-motion: reduce) { .pc-price .d { transition: none; } }
       @media (max-width: 760px) {
         body { padding: 10px; }
@@ -102,10 +134,15 @@
   </head>
   <body>
     <header>
-      <h1>TraceChart <span>· BTC/USD</span></h1>
+      <div class="title">
+        <h1><svg class="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="tcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7a6e8"/><stop offset="1" stop-color="#b78bd0"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tcg)"/><rect x="6" y="9" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="7.5" y="6" width="1" height="15" fill="#0f7a6f"/><rect x="12" y="11" width="4" height="8" rx="1" fill="#c62f2c"/><rect x="13.5" y="8" width="1" height="14" fill="#c62f2c"/><rect x="18" y="7" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="19.5" y="4" width="1" height="15" fill="#0f7a6f"/></svg> TraceChart <span>· BTC/USD</span></h1>
+        <p class="tagline">A market chart that shows its work. Live BTC/USD, with every feed problem made visible.</p>
+      </div>
+      <span class="live-dot" aria-hidden="true"></span>
       <span id="badge" data-state="RECONNECTING">RECONNECTING</span>
-      <button id="replay" type="button">Replay</button>
-      <button id="destroy-proof" type="button" title="Destroys the chart, counts what is still active, then rebuilds it">Destroy proof</button>
+      <button id="theme" type="button" aria-pressed="false"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></svg><span>Light mode</span></button>
+      <button id="replay" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M13 4 9 8l4 4"/></svg><span>Replay</span></button>
+      <button id="destroy-proof" type="button" title="Destroys the chart, counts what is still active, then rebuilds it"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.8 3.8v3.6c0 3 2.2 5.6 5.2 6.8 3-1.2 5.2-3.8 5.2-6.8V3.8Z"/><path d="m5.6 8 1.7 1.7 3.2-3.4"/></svg>Destroy proof</button>
     </header>
     <div id="status">Loading...</div>
     <div id="proof" role="status"></div>
@@ -141,12 +178,14 @@
     </main>
     <div id="summary-live" class="sr-only" aria-live="polite"></div>
     <footer>
-      <a href="https://github.com/Zobiashaikh/tracechart">GitHub</a>
-      <a href="https://github.com/Zobiashaikh/tracechart/blob/master/README.md">README</a>
-      <a href="https://github.com/Zobiashaikh/tracechart/blob/master/API.md">API.md</a>
-      <a href="https://github.com/Zobiashaikh/tracechart/blob/master/DECISIONS.md">DECISIONS.md</a>
+      <svg class="mark" width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="tcg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7a6e8"/><stop offset="1" stop-color="#b78bd0"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#tcg2)"/><rect x="6" y="9" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="7.5" y="6" width="1" height="15" fill="#0f7a6f"/><rect x="12" y="11" width="4" height="8" rx="1" fill="#c62f2c"/><rect x="13.5" y="8" width="1" height="14" fill="#c62f2c"/><rect x="18" y="7" width="4" height="9" rx="1" fill="#0f7a6f"/><rect x="19.5" y="4" width="1" height="15" fill="#0f7a6f"/></svg>
+      <a href="https://github.com/Zobiashaikh/tracechart"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4-4 4 4 4M11 4l4 4-4 4"/></svg> GitHub</a>
+      <a href="https://github.com/Zobiashaikh/tracechart/blob/main/README.md">README</a>
+      <a href="https://github.com/Zobiashaikh/tracechart/blob/main/API.md">API.md</a>
+      <a href="https://github.com/Zobiashaikh/tracechart/blob/main/DECISIONS.md">DECISIONS.md</a>
       <a href="/llms.txt">/llms.txt</a>
       <a href="/openapi.json">/openapi.json</a>
+      <span>Built for the Twelve Data hackathon, 2026</span>
     </footer>
     <script type="module" src="./main.ts"></script>
   </body>
