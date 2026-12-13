@@ -15,6 +15,8 @@ export interface ServerOptions {
   connect?: (url: string) => WebSocket;
   staticDir?: string;
   rateLimit?: number;
+  /** Use X-Forwarded-For for the rate limit (set when running behind a proxy). */
+  trustProxy?: boolean;
   log?: (text: string) => void;
 }
 
@@ -38,6 +40,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     feed: relay.status,
     secret: getKey,
     rateLimit: options.rateLimit,
+    trustProxy: options.trustProxy,
   });
   const files = createStaticHandler(options.staticDir ?? 'dist');
 

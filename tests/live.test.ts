@@ -80,6 +80,16 @@ test('a stale history answer is ignored', async () => {
   assert.deepEqual(series.candles.map((c) => c.time / MINUTE), [2]);
 });
 
+test('no disconnect event before the feed was ever live', async () => {
+  const { session, events } = setup(async () => []);
+  await session.connected();
+  session.message({ type: 'status', state: 'reconnecting' }); // server still starting
+  session.disconnected();
+  await session.connected();
+  session.message({ type: 'status', state: 'live' });
+  assert.deepEqual(events.filter((e) => e.endsWith('connect')), []);
+});
+
 test('LIVE needs a tick in the last 15 seconds', async () => {
   const { session, events, advance } = setup(async () => []);
   assert.equal(session.badge(), 'RECONNECTING');

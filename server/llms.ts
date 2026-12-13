@@ -11,5 +11,5 @@ GET /api/chart-context?symbol=BTC/USD&interval=1min&from=<ms>&to=<ms> -> facts a
 Errors: {"error":"message","code":"BAD_SYMBOL|BAD_INTERVAL|BAD_RANGE|BAD_REQUEST|RATE_LIMITED|UPSTREAM|NOT_FOUND|INTERNAL"}
 Live: WebSocket /ws sends {"type":"tick","time":<epoch SECONDS>,"price":n}, {"type":"status","state":"live|reconnecting|offline"},
   {"type":"recent","ticks":[{time,price}]} once on connect, {"type":"backfill","candles":[...]} after a feed outage.
-Limits: 120 requests per minute per IP (HTTP 429). Only BTC/USD is available. Full docs: API.md in the repository.
+Limits: 600 requests per minute per IP (HTTP 429). Only BTC/USD is available. Full docs: API.md in the repository.
 `;

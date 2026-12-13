@@ -47,6 +47,14 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+/** Behind a proxy every request comes from the proxy, so the caller is the first X-Forwarded-For entry. */
+export function clientAddress(request: IncomingMessage, trustProxy: boolean): string {
+  const forwarded = request.headers['x-forwarded-for'];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0].trim();
+  if (trustProxy && first) return first.slice(0, 64);
+  return request.socket.remoteAddress ?? 'unknown';
+}
+
 export const isApiPath = (path: string) => path === '/api' || path.startsWith('/api/') || path === '/llms.txt';
 
 export interface ApiOptions {
@@ -57,10 +65,14 @@ export interface ApiOptions {
   secret?: () => string;
   /** Requests per minute per IP address. */
   rateLimit?: number;
+  /** Behind a proxy (Railway): take the caller from the first X-Forwarded-For entry. */
+  trustProxy?: boolean;
   now?: () => number;
 }
 
-export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = 120, now = Date.now }: ApiOptions) {
+export const RATE_LIMIT = 600;
+
+export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = RATE_LIMIT, trustProxy = false, now = Date.now }: ApiOptions) {
   const startedAt = now();
   const visits = new Map<string, { start: number; count: number }>();
 
@@ -173,7 +185,7 @@ export function createApi({ loadMinutes, feed, secret = () => '', rateLimit = 12
         return;
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new ApiError(405, 'BAD_REQUEST', 'Use GET');
-      if (overLimit(request.socket.remoteAddress ?? 'unknown')) {
+      if (overLimit(clientAddress(request, trustProxy))) {
         throw new ApiError(429, 'RATE_LIMITED', `More than ${rateLimit} requests a minute; wait and try again`);
       }
       let url: URL;

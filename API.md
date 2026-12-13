@@ -120,7 +120,7 @@ Every error is JSON with a short message and a fixed code. It never includes HTM
 | 400 | `BAD_RANGE` | `limit`, `from` or `to` not a whole number in range; only one of `from`/`to`; `from >= to` |
 | 400 / 405 / 414 | `BAD_REQUEST` | malformed URL, a method other than GET, or a URL longer than 2048 characters |
 | 404 | `NOT_FOUND` | unknown `/api/...` path |
-| 429 | `RATE_LIMITED` | more than 120 requests a minute from one IP (`Retry-After: 60`) |
+| 429 | `RATE_LIMITED` | more than 600 requests a minute from one caller (`Retry-After: 60`); behind a proxy (when `PORT` or `TRUST_PROXY=1` is set) the caller is the first `X-Forwarded-For` address |
 | 502 | `UPSTREAM` | Twelve Data could not be reached or refused the request |
 | 500 | `INTERNAL` | anything unexpected |
 

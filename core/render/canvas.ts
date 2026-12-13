@@ -1,5 +1,7 @@
 import { bucketStart, lowerBound } from '../model/series';
 import { createPriceScale, createTimeScale, priceRange, priceTicks, timeTicks } from '../scale/scale';
+import type { TrustEvent } from '../model/trust';
+import { LANE_OFFSET, MARKER_HALF, placeMarkers } from './markers';
 import { AXIS_BOTTOM, AXIS_RIGHT, type Frame, type Renderer } from './renderer';
 
 const COLORS = {
@@ -40,7 +42,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       canvas.style.height = `${height}px`;
     },
 
-    draw({ candles, view, intervalMs, pointer }: Frame) {
+    draw({ candles, view, intervalMs, pointer, events, highlight }: Frame) {
       const c = context;
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
       c.fillStyle = COLORS.background;
@@ -80,7 +82,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         for (const value of times) {
           const midnight = value % 86_400_000 === 0;
           const label = timeStep >= 86_400_000 || midnight ? day(value).slice(5) : clock(value);
-          c.fillText(label, time.toX(value), plotHeight + AXIS_BOTTOM / 2);
+          c.fillText(label, time.toX(value), plotHeight + 13);
         }
       }
 
@@ -133,7 +135,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         label(price.toPrice(pointer.y).toFixed(2), plotWidth + 1, pointer.y);
         const text = `${day(shownTime)} ${clock(shownTime)} UTC`;
         const half = (c.measureText(text).width + 12) / 2;
-        label(text, Math.min(Math.max(0, x - half), plotWidth - half * 2), plotHeight + AXIS_BOTTOM / 2);
+        label(text, Math.min(Math.max(0, x - half), plotWidth - half * 2), plotHeight + 13);
       }
 
       const shown = candles[lowerBound(candles, shownTime)];
@@ -146,6 +148,121 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       } else {
         c.fillText(`${stamp}   no data`, 10, 16);
       }
+
+      drawTrust(c, events, highlight, view, plotWidth, plotHeight, snap);
     },
   };
+}
+
+const MARKER_COLORS = { warning: '#f5a524', info: '#8c9cff' };
+
+/** One shape per kind, plus its letter: colour is never the only clue. */
+function drawShape(c: CanvasRenderingContext2D, event: TrustEvent, x: number, y: number) {
+  const s = MARKER_HALF;
+  c.beginPath();
+  switch (event.kind) {
+    case 'duplicate': // square
+      c.rect(x - s + 1, y - s + 1, 2 * s - 2, 2 * s - 2);
+      break;
+    case 'out_of_order': // triangle pointing up
+      c.moveTo(x, y - s - 1);
+      c.lineTo(x + s + 1, y + s);
+      c.lineTo(x - s - 1, y + s);
+      c.closePath();
+      break;
+    case 'discontinuity': // wide pill
+      c.roundRect(x - s - 3, y - s + 2, 2 * s + 6, 2 * s - 4, s);
+      break;
+    case 'disconnect': // diamond
+      c.moveTo(x, y - s - 1);
+      c.lineTo(x + s + 1, y);
+      c.lineTo(x, y + s + 1);
+      c.lineTo(x - s - 1, y);
+      c.closePath();
+      break;
+    case 'reconnect': // circle
+      c.arc(x, y, s, 0, Math.PI * 2);
+      break;
+    case 'backfilled': // triangle pointing down
+      c.moveTo(x - s - 1, y - s);
+      c.lineTo(x + s + 1, y - s);
+      c.lineTo(x, y + s + 1);
+      c.closePath();
+      break;
+  }
+}
+
+function wrap(c: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && c.measureText(next).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawTrust(
+  c: CanvasRenderingContext2D,
+  events: readonly TrustEvent[],
+  highlight: TrustEvent | null,
+  view: Frame['view'],
+  plotWidth: number,
+  plotHeight: number,
+  snap: (value: number) => number,
+) {
+  const y = plotHeight + LANE_OFFSET;
+  c.save();
+  c.beginPath();
+  c.rect(0, plotHeight + 1, plotWidth, AXIS_BOTTOM);
+  c.clip();
+  let shown: { x: number } | null = null;
+  for (const { event, x, x1, x2 } of placeMarkers(events, view, plotWidth)) {
+    const color = MARKER_COLORS[event.severity];
+    if (event.kind === 'discontinuity') {
+      // The span of missing candles, with end caps.
+      c.fillStyle = color;
+      c.fillRect(snap(x1), y - 1, Math.max(1, snap(x2 - x1)), 2);
+      c.fillRect(snap(x1), y - 5, 1.5, 10);
+      c.fillRect(snap(x2) - 1.5, y - 5, 1.5, 10);
+    }
+    drawShape(c, event, x, y);
+    c.fillStyle = color;
+    c.fill();
+    if (event === highlight) {
+      c.lineWidth = 2;
+      c.strokeStyle = '#ffffff';
+      c.stroke();
+      shown = { x };
+    }
+    c.fillStyle = '#0f1218';
+    c.font = 'bold 10px system-ui, sans-serif';
+    c.textAlign = 'center';
+    const nudge = event.kind === 'out_of_order' ? 3 : event.kind === 'backfilled' ? -2 : 0;
+    c.fillText(event.letter, x, y + nudge + 0.5);
+  }
+  c.restore();
+
+  if (!highlight || !shown) return;
+  // Tooltip just above the axis, with the same sentence as the Trust panel.
+  c.font = '12px system-ui, sans-serif';
+  const lines = wrap(c, highlight.message, Math.min(360, plotWidth - 24));
+  const boxWidth = Math.max(...lines.map((line) => c.measureText(line).width)) + 16;
+  const boxHeight = lines.length * 16 + 10;
+  const left = Math.min(Math.max(4, shown.x - boxWidth / 2), plotWidth - boxWidth - 4);
+  const top = plotHeight - boxHeight - 6;
+  c.fillStyle = '#1d222c';
+  c.strokeStyle = MARKER_COLORS[highlight.severity];
+  c.lineWidth = 1;
+  c.beginPath();
+  c.roundRect(left, top, boxWidth, boxHeight, 4);
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#e6eaf2';
+  c.textAlign = 'left';
+  lines.forEach((line, i) => c.fillText(line, left + 8, top + 13 + i * 16));
 }

@@ -13,6 +13,10 @@ export interface ContextMeta {
   quality?: {
     duplicatesIgnored?: number;
     outOfOrderIgnored?: number;
+    /** Overrides the gaps found in the bars (the browser counts them from Trust Trace). */
+    gaps?: number;
+    /** Overrides counting disconnectTimes. */
+    disconnects?: number;
     /** Times (epoch ms) when the feed dropped; only those inside the window are counted. */
     disconnectTimes?: readonly number[];
   };
@@ -88,10 +92,10 @@ export function getContext(
 
   const disconnects = (meta.quality?.disconnectTimes ?? []).filter((time) => time >= from && time < to).length;
   const quality = {
-    gaps,
+    gaps: meta.quality?.gaps ?? gaps,
     duplicatesIgnored: meta.quality?.duplicatesIgnored ?? 0,
     outOfOrderIgnored: meta.quality?.outOfOrderIgnored ?? 0,
-    disconnects,
+    disconnects: meta.quality?.disconnects ?? disconnects,
   };
 
   const first = bars[0];
@@ -108,7 +112,8 @@ export function getContext(
       change === 0
         ? `close unchanged at ${last.close}`
         : `close moved from ${first.close} to ${last.close} (${signed(change!)}${changePct === null ? '' : `, ${signed(changePct)}%`})`;
-    const gapText = gaps === 0 ? 'no gaps' : gaps === 1 ? '1 gap' : `${gaps} gaps`;
+    const gapCount = quality.gaps;
+    const gapText = gapCount === 0 ? 'no gaps' : gapCount === 1 ? '1 gap' : `${gapCount} gaps`;
     summary =
       `${symbol} ${interval}: ${count} from ${when(first.time)} to ${when(last.time)} UTC; ${move}; ` +
       `low ${low}, high ${high}; ${upBars} up, ${downBars} down, ${flatBars} flat; ${gapText} in the data.`;
@@ -134,3 +139,6 @@ export function getContext(
     summary,
   };
 }
+
+/** The visible window as whole milliseconds, so the same view always gives the same JSON. */
+export const viewWindow = (view: { from: number; to: number }) => ({ from: Math.round(view.from), to: Math.round(view.to) });

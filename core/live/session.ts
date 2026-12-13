@@ -31,6 +31,7 @@ export function createLiveSession({ chart, loadHistory, wait, now, onHistory }: 
   let lastTickAt: number | null = null;
   let held: Tick[] | null = []; // ticks waiting for history; null once history is in
   let down = false;
+  let wasLive = false;
 
   const apply = (tick: Tick) => chart.pushUpdate({ kind: 'tick', time: tick.time * 1000, price: tick.price });
 
@@ -44,11 +45,13 @@ export function createLiveSession({ chart, loadHistory, wait, now, onHistory }: 
 
   const markDown = () => {
     lastTickAt = null;
-    if (down) return;
+    // Not live yet (for example the server is still connecting): nothing was lost, so no event.
+    if (down || !wasLive) return;
     down = true;
     chart.pushUpdate({ kind: 'disconnect', time: now() });
   };
   const markUp = () => {
+    if (socketUp && feed === 'live') wasLive = true;
     if (!down || !socketUp || feed !== 'live') return;
     down = false;
     chart.pushUpdate({ kind: 'reconnect', time: now() });

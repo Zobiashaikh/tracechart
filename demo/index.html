@@ -7,15 +7,21 @@
     <style>
       html, body { margin: 0; height: 100%; }
       body { display: flex; flex-direction: column; background: #0f1218; color: #e6eaf2; font: 14px system-ui, sans-serif; }
-      header { display: flex; gap: 16px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid #2c3340; }
+      header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #2c3340; }
       h1 { margin: 0; font-size: 16px; }
       #status { color: #9aa4b5; }
       #badge { font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 4px; background: #5b2a2a; }
       #badge[data-state='LIVE'] { background: #12655b; }
       #badge[data-state='RECONNECTING'] { background: #7a5a12; }
-      #timeframes { display: flex; gap: 4px; }
+      #badge[data-state='REPLAY'] { background: #f5a524; color: #0f1218; }
+      #timeframes, #faults { display: flex; flex-wrap: wrap; gap: 4px; }
       button { background: #1d222c; color: #9aa4b5; border: 1px solid #2c3340; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
       button[aria-pressed='true'] { background: #2962ff; border-color: #2962ff; color: #fff; font-weight: 600; }
+      #replay { color: #f5a524; border-color: #f5a524; }
+      #replay-banner { display: none; background: #f5a524; color: #0f1218; font-weight: 700; text-align: center; padding: 6px; letter-spacing: 0.04em; }
+      #faults { display: none; padding: 6px 12px; border-bottom: 1px solid #2c3340; align-items: center; }
+      #faults span { color: #9aa4b5; margin-right: 4px; }
+      body.replaying #replay-banner, body.replaying #faults { display: flex; justify-content: center; }
       #chart { flex: 1; min-height: 0; overflow: hidden; }
     </style>
   </head>
@@ -24,8 +30,17 @@
       <h1>TraceChart</h1>
       <span id="badge" data-state="RECONNECTING">RECONNECTING</span>
       <nav id="timeframes" aria-label="Timeframe"></nav>
+      <button id="replay" type="button">Replay</button>
       <span id="status">Loading...</span>
     </header>
+    <div id="replay-banner" role="status">REPLAY: simulated data, not live</div>
+    <div id="faults" aria-label="Inject a fault">
+      <span>Inject a fault:</span>
+      <button type="button" data-fault="duplicate">Duplicate candle</button>
+      <button type="button" data-fault="out_of_order">Out-of-order tick</button>
+      <button type="button" data-fault="gap">3-minute gap</button>
+      <button type="button" data-fault="disconnect">Disconnect + reconnect</button>
+    </div>
     <div id="chart"></div>
     <script type="module" src="./main.ts"></script>
   </body>

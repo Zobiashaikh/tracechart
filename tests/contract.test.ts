@@ -39,6 +39,7 @@ const quiet = () => {};
 let main: RunningServer;
 let failing: RunningServer;
 let limited: RunningServer;
+let proxied: RunningServer;
 const everything: string[] = []; // every body and header we receive, to check for the key
 
 async function call(server: RunningServer, path: string, init?: RequestInit) {
@@ -60,10 +61,11 @@ before(async () => {
     }) as typeof fetch,
   });
   limited = await startServer({ ...common, fetcher: fakeTwelveData, rateLimit: 3 });
+  proxied = await startServer({ ...common, fetcher: fakeTwelveData, rateLimit: 3, trustProxy: true });
 });
 
 after(async () => {
-  await Promise.all([main, failing, limited].map((server) => server?.close()));
+  await Promise.all([main, failing, limited, proxied].map((server) => server?.close()));
   feed.close();
 });
 
@@ -211,6 +213,15 @@ test('rate limit answers 429 JSON', async () => {
   assert.equal(blocked.status, 429);
   assert.equal(blocked.json().code, 'RATE_LIMITED');
   assert.equal(blocked.headers.get('retry-after'), '60');
+});
+
+test('behind a proxy the limit is per X-Forwarded-For caller; otherwise the header is ignored', async () => {
+  const from = (ip: string) => ({ headers: { 'X-Forwarded-For': `${ip}, 10.0.0.1` } });
+  for (let i = 0; i < 3; i++) assert.equal((await call(proxied, '/api/health', from('1.1.1.1'))).status, 200);
+  assert.equal((await call(proxied, '/api/health', from('1.1.1.1'))).status, 429);
+  assert.equal((await call(proxied, '/api/health', from('2.2.2.2'))).status, 200, 'another caller is not blocked');
+  // `limited` does not trust the header, so a fake address cannot dodge its limit (it is already used up).
+  assert.equal((await call(limited, '/api/health', from('9.9.9.9'))).status, 429);
 });
 
 test('/llms.txt is short plain text', async () => {

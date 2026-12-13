@@ -4,13 +4,19 @@ export interface InputActions {
   /** factor > 1 zooms out, around position x. */
   zoom(factor: number, x: number): void;
   pointer(position: { x: number; y: number } | null): void;
+  /** A click or tap that did not move (for markers on touch screens). */
+  tap(position: { x: number; y: number }): void;
 }
+
+const TAP_DISTANCE = 6;
+const TAP_MS = 500;
 
 /** Turns mouse and touch events into view actions. Returns a function that removes every listener. */
 export function attachInput(element: HTMLElement, actions: InputActions): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
   const pointers = new Map<number, { x: number; y: number }>();
+  let press: { id: number; x: number; y: number; at: number; moved: boolean } | null = null;
 
   const position = (event: MouseEvent) => {
     const box = element.getBoundingClientRect();
@@ -32,7 +38,10 @@ export function attachInput(element: HTMLElement, actions: InputActions): () => 
     (event) => {
       if (event.button !== 0) return;
       element.setPointerCapture(event.pointerId);
-      pointers.set(event.pointerId, position(event));
+      const now = position(event);
+      pointers.set(event.pointerId, now);
+      press = pointers.size === 1 ? { id: event.pointerId, ...now, at: event.timeStamp, moved: false } : null;
+      actions.pointer(now);
     },
     { signal },
   );
@@ -41,6 +50,7 @@ export function attachInput(element: HTMLElement, actions: InputActions): () => 
     (event) => {
       const now = position(event);
       const before = pointers.get(event.pointerId);
+      if (press && press.id === event.pointerId && Math.hypot(now.x - press.x, now.y - press.y) > TAP_DISTANCE) press.moved = true;
       if (before && pointers.size === 2) {
         const old = spread();
         pointers.set(event.pointerId, now);
@@ -55,8 +65,25 @@ export function attachInput(element: HTMLElement, actions: InputActions): () => 
     },
     { signal },
   );
-  element.addEventListener('pointerup', release, { signal });
-  element.addEventListener('pointercancel', release, { signal });
+  element.addEventListener(
+    'pointerup',
+    (event) => {
+      if (press && press.id === event.pointerId && !press.moved && event.timeStamp - press.at < TAP_MS) {
+        actions.tap(position(event));
+      }
+      press = null;
+      release(event);
+    },
+    { signal },
+  );
+  element.addEventListener(
+    'pointercancel',
+    (event) => {
+      press = null;
+      release(event);
+    },
+    { signal },
+  );
   element.addEventListener('pointerleave', () => actions.pointer(null), { signal });
   element.addEventListener(
     'wheel',
