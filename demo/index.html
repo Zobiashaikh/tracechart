@@ -4,10 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TraceChart test page</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      body { display: flex; flex-direction: column; background: #0f1218; color: #e6eaf2; font: 14px system-ui, sans-serif; }
+      header { display: flex; gap: 16px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid #2c3340; }
+      h1 { margin: 0; font-size: 16px; }
+      #status { color: #9aa4b5; }
+      #chart { flex: 1; min-height: 0; overflow: hidden; }
+    </style>
   </head>
   <body>
-    <h1>TraceChart</h1>
-    <p id="status">Loading...</p>
+    <header>
+      <h1>TraceChart</h1>
+      <span id="status">Loading...</span>
+    </header>
+    <div id="chart"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

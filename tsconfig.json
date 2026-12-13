@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["core", "server", "demo", "scripts", "vite.config.ts"]
+  "include": ["core", "adapters", "tests", "server", "demo", "scripts", "vite.config.ts"]
 }

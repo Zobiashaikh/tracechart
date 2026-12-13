@@ -1,23 +1,11 @@
 // Records raw Twelve Data messages so we can see what the feed really contains.
 // The API key is never printed or saved.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { readKey } from '../server/key';
 
 const SYMBOL = 'BTC/USD';
 const WANTED = 30;
 const GIVE_UP_MS = 150_000;
-
-function readKey(): string {
-  const lines = readFileSync('.env', 'utf8')
-    .replace(/^﻿/, '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'));
-  const named = lines.find((line) => /^(export\s+)?TWELVE_?DATA_API_KEY\s*=/.test(line));
-  const raw = named ? named.slice(named.indexOf('=') + 1) : lines.length === 1 ? lines[0] : '';
-  const key = raw.trim().replace(/^["']|["']$/g, '');
-  if (!/^[A-Za-z0-9]+$/.test(key)) throw new Error('No usable API key found in .env');
-  return key;
-}
 
 const key = readKey();
 const redact = (text: string) => text.split(key).join('***');

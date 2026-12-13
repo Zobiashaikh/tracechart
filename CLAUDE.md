@@ -79,4 +79,5 @@ Pure layers have no DOM, so they can be ported to Flutter.
 
 - `npm run dev` : start the test page
 - `npm run capture` : record 30 raw feed messages into `captures/` (gitignored)
-- `npm run typecheck` : check the TypeScript
+- `npm run typecheck` : check the TypeScript (pure layers are checked without DOM)
+- `npm test` : unit tests (`tests/`)
