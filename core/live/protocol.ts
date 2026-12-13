@@ -2,6 +2,15 @@ import type { Candle } from '../model/types';
 
 export type FeedState = 'live' | 'reconnecting' | 'offline';
 
+/** What the server knows about its upstream feed. */
+export interface FeedStatus {
+  state: FeedState;
+  /** When the last price arrived (epoch ms), or null. */
+  lastTickAt: number | null;
+  /** When the feed dropped (epoch ms), most recent last. */
+  disconnects: readonly number[];
+}
+
 /** Messages from our server to the browser. Tick times are epoch seconds. */
 export type ServerMessage =
   | { type: 'tick'; time: number; price: number }

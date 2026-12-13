@@ -10,6 +10,12 @@ export const TIMEFRAMES = {
   '1D': 1440 * MINUTE,
 } as const;
 
+/** Like combineCandles, but drops a first bucket that starts before the data does: its open and range would be wrong. */
+export function combineComplete(candles: readonly Candle[], intervalMs: number): Candle[] {
+  const combined = combineCandles(candles, intervalMs);
+  return combined.length > 1 && candles[0].time !== combined[0].time ? combined.slice(1) : combined;
+}
+
 /** Combines sorted smaller candles into bigger ones (days are UTC days). Empty buckets stay empty. */
 export function combineCandles(candles: readonly Candle[], intervalMs: number): Candle[] {
   const result: Candle[] = [];

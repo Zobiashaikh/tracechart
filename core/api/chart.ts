@@ -1,5 +1,5 @@
 import { attachInput } from '../input/pointer';
-import { combineCandles, MINUTE } from '../model/combine';
+import { combineCandles, combineComplete, MINUTE } from '../model/combine';
 import { bucketStart, createSeries, ingest, lowerBound } from '../model/series';
 import type { Candle, Outcome, Update } from '../model/types';
 import { createCanvasRenderer } from '../render/canvas';
@@ -100,13 +100,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
 
   // The latest candle time before the data changed, so a pinned view can scroll by the difference.
   let lastSeen: number | undefined;
-  const combineAll = () => {
-    if (intervalMs === baseIntervalMs) return base.candles;
-    const combined = combineCandles(base.candles, intervalMs);
-    // If the data starts part-way through the first bucket, that candle would be misleading.
-    const startsMidBucket = base.candles[0]?.time !== combined[0]?.time;
-    return combined.length > 1 && startsMidBucket ? combined.slice(1) : combined;
-  };
+  const combineAll = () => (intervalMs === baseIntervalMs ? base.candles : combineComplete(base.candles, intervalMs));
 
   // A live price only changes the newest bucket, so only that one is rebuilt.
   const combineLatest = () => {

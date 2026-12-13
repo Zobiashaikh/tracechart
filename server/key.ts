@@ -5,7 +5,13 @@ export function readKey(): string {
   // A hosting service can provide the key as an environment variable instead of .env.
   const fromEnvironment = process.env.TWELVEDATA_API_KEY?.trim();
   if (fromEnvironment) return fromEnvironment;
-  const lines = readFileSync('.env', 'utf8')
+  let text: string;
+  try {
+    text = readFileSync('.env', 'utf8');
+  } catch {
+    throw new Error('No API key: set TWELVEDATA_API_KEY or create a .env file');
+  }
+  const lines = text
     .replace(/^﻿/, '')
     .split(/\r?\n/)
     .map((line) => line.trim())

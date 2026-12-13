@@ -79,6 +79,7 @@ Pure layers have no DOM, so they can be ported to Flutter.
 
 - `npm run dev` : test page with live data on http://localhost:5173 (one command)
 - `npm run build` then `npm start` : production server on http://localhost:3000 (`PORT` to change)
+- Public API contract: `API.md` (keep it, `server/llms.ts` and `tests/contract.test.ts` in step)
 - `npm run capture` : record 30 raw feed messages into `captures/` (gitignored)
 - `npm run typecheck` : check the TypeScript (pure layers are checked without DOM)
 - `npm test` : unit tests (`tests/`)

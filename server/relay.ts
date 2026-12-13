@@ -4,7 +4,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { parseUpstream } from '../adapters/twelvedata';
 import { backoffDelay } from '../core/live/backoff';
-import type { FeedState, ServerMessage } from '../core/live/protocol';
+import type { FeedState, FeedStatus, ServerMessage } from '../core/live/protocol';
 import type { Candle } from '../core/model/types';
 import { fetchCandles, HISTORY_SIZE } from './candles';
 
@@ -37,6 +37,8 @@ export function createRelay({
   let recent: { at: number; time: number; price: number }[] = [];
   let retry: NodeJS.Timeout | undefined;
   let closed = false;
+  let lastTickAt: number | null = null;
+  const disconnects: number[] = [];
 
   const send = (message: ServerMessage) => {
     const text = JSON.stringify(message);
@@ -84,6 +86,7 @@ export function createRelay({
     }
     upstream = socket;
     lastMessageAt = Date.now();
+    let subscribedHere = false;
     socket.on('open', () => {
       lastMessageAt = Date.now();
       socket.send(JSON.stringify({ action: 'subscribe', params: { symbols: SYMBOL } }));
@@ -92,13 +95,17 @@ export function createRelay({
       lastMessageAt = Date.now();
       const message = parseUpstream(String(raw), SYMBOL);
       if (message.kind === 'subscribed') {
-        if (message.ok) void subscribed();
+        if (message.ok) {
+          subscribedHere = true;
+          void subscribed();
+        }
         else {
           log('subscription refused');
           socket.close();
         }
       } else if (message.kind === 'tick') {
         attempt = 0;
+        lastTickAt = Date.now();
         const { time, price } = message;
         recent.push({ at: Date.now(), time, price });
         recent = recent.filter((tick) => Date.now() - tick.at <= RECENT_MS);
@@ -110,6 +117,10 @@ export function createRelay({
     socket.on('error', () => log('connection error'));
     socket.on('close', () => {
       if (upstream !== socket) return;
+      if (subscribedHere && !closed) {
+        disconnects.push(Date.now());
+        if (disconnects.length > 1000) disconnects.shift();
+      }
       upstream = null;
       held = null;
       schedule();
@@ -154,6 +165,7 @@ export function createRelay({
   };
 
   return {
+    status: (): FeedStatus => ({ state, lastTickAt, disconnects }),
     attach(server: Server) {
       server.on('upgrade', upgrade);
       server.once('close', close);
