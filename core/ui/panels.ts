@@ -21,6 +21,12 @@ export const PANEL_CSS = `
 .tc-summary { margin: 6px 0; color: var(--text, #e6eaf2); }
 .tc-json { margin: 6px 0 2px; padding: 6px; background: var(--code-bg, #0b0e13); border: 1px solid var(--line, #1d222c); border-radius: 4px;
   max-height: 320px; overflow: auto; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+.tc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 6px 0 8px; }
+.tc-tile { border: 1px solid var(--line, #2c3340); border-radius: 10px; padding: 5px 8px; display: flex; flex-direction: column; min-width: 0; }
+.tc-tile-label { font-size: 11px; color: var(--muted, #9aa4b5); }
+.tc-tile-value { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-up { color: var(--up, #26a69a); }
+.tc-down { color: var(--down, #ef5350); }
 .tc-caption { margin: 4px 0 6px; color: var(--muted, #9aa4b5); font-size: 12px; }
 .tc-raw { border: 0 !important; padding: 0 !important; }
 .tc-raw > summary { font-weight: 500; font-size: 12px; }
@@ -95,12 +101,13 @@ export function createAgentPanel() {
   root.open = true;
   const summary = element('summary', '', 'Agent View');
   const sentence = element('p', 'tc-summary');
+  const tiles = element('div', 'tc-tiles');
   const copy = element('button', 'tc-copy', 'Copy for AI');
   const caption = element('p', 'tc-caption', 'Copies the facts about this exact chart view, plus links to verify and reopen it. Paste it into any AI.');
   const raw = element('details', 'tc-raw');
   const code = element('pre', 'tc-json');
   raw.append(element('summary', '', 'Show raw JSON'), code); // closed by default
-  root.append(summary, sentence, copy, caption, raw);
+  root.append(summary, sentence, tiles, copy, caption, raw);
   const listeners = new AbortController();
   let shown = '';
   let clipboardText = '';
@@ -133,6 +140,28 @@ export function createAgentPanel() {
       shown = text;
       sentence.textContent = context.summary;
       code.textContent = text;
+      // The same facts as small tiles, read from the context only.
+      const n = (v: number | null) => (v === null ? '–' : v.toLocaleString('en-US', { maximumFractionDigits: 2 }));
+      const hm = (t: number) => new Date(t).toISOString().slice(11, 16);
+      const up = (context.change ?? 0) >= 0;
+      const q = context.quality;
+      const facts: [string, string, string?][] = [
+        ['Window', `${hm(context.window.from)}–${hm(context.window.to)} UTC`],
+        ['Bars', String(context.window.barCount)],
+        ['Open', n(context.firstClose)],
+        ['High', n(context.high)],
+        ['Low', n(context.low)],
+        ['Close', n(context.lastClose)],
+        ['Change', context.change === null ? '–' : `${up ? '▲' : '▼'} ${n(context.change)}`, up ? 'tc-up' : 'tc-down'],
+        ['Feed quality', `${q.gaps} gaps · ${q.duplicatesIgnored} dup · ${q.outOfOrderIgnored} late`],
+      ];
+      tiles.replaceChildren(
+        ...facts.map(([label, value, tone]) => {
+          const tile = element('div', 'tc-tile');
+          tile.append(element('span', 'tc-tile-label', label), element('span', `tc-tile-value${tone ? ` ${tone}` : ''}`, value));
+          return tile;
+        }),
+      );
       const here = typeof location === 'undefined' ? { origin: '', pathname: '/' } : location;
       clipboardText = aiText(context, here.origin, here.pathname);
     },
