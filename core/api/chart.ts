@@ -1,4 +1,5 @@
 import { attachInput } from '../input/pointer';
+import { ARRIVAL_MS, ARRIVAL_NOTE, ARRIVAL_VISIBLE, createArrivalSeries } from '../model/arrival';
 import { combineCandles, combineComplete, MINUTE } from '../model/combine';
 import { bucketStart, createSeries, ingest, lowerBound } from '../model/series';
 import { createTrustTrace, trustQuality, type TrustEvent } from '../model/trust';
@@ -26,6 +27,8 @@ export interface ChartOptions {
 export interface Chart {
   setHistory(candles: readonly Candle[]): void;
   pushUpdate(update: Update): Outcome;
+  /** A price and when it reached our server (epoch ms): feeds the separate 1s view, setTimeframe(1000). */
+  pushArrival(price: number, atMs: number): void;
   /** Merges re-fetched history without resetting the view. */
   backfill(candles: readonly Candle[]): void;
   /** Start time of the newest base candle. */
@@ -43,6 +46,7 @@ export interface Chart {
 
 /** Names used by the server API, so browser and server JSON match. */
 const INTERVAL_NAMES: Record<number, string> = {
+  [ARRIVAL_MS]: '1s-arrival',
   60_000: '1min',
   300_000: '5min',
   900_000: '15min',
@@ -80,6 +84,8 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
 
   let base = createSeries(baseIntervalMs);
   const trust = createTrustTrace(baseIntervalMs);
+  // Its own series and no Trust Trace: arrival time is not feed time.
+  const arrival = createArrivalSeries();
   let intervalMs = baseIntervalMs;
   let candles: Candle[] = [];
   let view: View | null = null;
@@ -117,6 +123,7 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       // The time of the newest data, not the clock: the same view and data give the same JSON.
       generatedAt: candles.length ? candles[candles.length - 1].time + intervalMs : 0,
       quality,
+      note: intervalMs === ARRIVAL_MS ? ARRIVAL_NOTE : undefined,
     });
     cached = { key, context };
     return context;
@@ -219,12 +226,14 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
 
   const changed = (latestOnly = false) => {
     dataVersion++;
-    if (latestOnly && intervalMs !== baseIntervalMs && candles.length) combineLatest();
+    if (intervalMs === ARRIVAL_MS) candles = arrival.candles as Candle[];
+    else if (latestOnly && intervalMs !== baseIntervalMs && candles.length) combineLatest();
     else candles = combineAll();
     const data = bounds();
     if (!data) view = null;
     else if (!view || lastSeen === undefined) {
-      view = latestView(data, Math.min(visibleCandles, Math.max(30, candles.length)));
+      const count = intervalMs === ARRIVAL_MS ? ARRIVAL_VISIBLE : Math.min(visibleCandles, Math.max(30, candles.length));
+      view = latestView(data, count);
     } else view = follow(view, lastSeen, data);
     lastSeen = data?.last;
     invalidate();
@@ -245,10 +254,19 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
       const before = trust.version();
       const result = note(ingest(base, update));
       if (destroyed) return result;
+      if (intervalMs === ARRIVAL_MS) {
+        // The 1s view does not show the 1-minute data; only new markers need a redraw.
+        if (trust.version() !== before) invalidate();
+        return result;
+      }
       if (result.kind === 'accepted' || result.kind === 'revised' || result.kind === 'discontinuity') changed(true);
       else if (result.kind === 'backfilled') changed();
       else if (trust.version() !== before) invalidate(); // a new marker to draw
       return result;
+    },
+    pushArrival(price, atMs) {
+      if (destroyed) return;
+      if (arrival.push(price, atMs) && intervalMs === ARRIVAL_MS) changed(true);
     },
     backfill(history) {
       if (destroyed) return;
@@ -257,7 +275,8 @@ export function createChart(container: HTMLElement, options: ChartOptions = {}):
     },
     latestTime: () => base.candles[base.candles.length - 1]?.time,
     setTimeframe(nextIntervalMs) {
-      if (destroyed || nextIntervalMs % baseIntervalMs !== 0 || nextIntervalMs <= 0) return;
+      const valid = nextIntervalMs === ARRIVAL_MS || (nextIntervalMs > 0 && nextIntervalMs % baseIntervalMs === 0);
+      if (destroyed || !valid) return;
       intervalMs = nextIntervalMs;
       view = null;
       lastSeen = undefined;

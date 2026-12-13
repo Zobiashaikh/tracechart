@@ -61,6 +61,23 @@ test('one upstream for all browsers; reconnects, resubscribes and backfills firs
   await until(has((m) => m.type === 'tick'));
   await until(has((m) => m.type === 'status' && m.state === 'live'));
 
+  // Every tick carries "at", the server arrival time in ms, next to the unchanged "time" and "price".
+  const tick = received[0].find((m) => m.type === 'tick');
+  assert.ok(tick && tick.type === 'tick');
+  assert.equal(tick.time, 60);
+  assert.equal(tick.price, 5);
+  assert.ok(Number.isInteger(tick.at) && Math.abs(tick.at! - Date.now()) < 10_000);
+  const late = new WebSocket(`ws://localhost:${(server.address() as AddressInfo).port}/ws`);
+  const recent = await new Promise<ServerMessage>((resolve) =>
+    late.on('message', (raw) => {
+      const message = JSON.parse(String(raw)) as ServerMessage;
+      if (message.type === 'recent') resolve(message);
+    }),
+  );
+  late.terminate();
+  assert.ok(recent.type === 'recent' && recent.ticks.length === 1);
+  assert.deepEqual(recent.ticks[0], { time: 60, price: 5, at: tick.at });
+
   const order = received[0].map((m) => (m.type === 'status' ? m.state : m.type));
   assert.deepEqual(order.filter((x) => x !== 'recent'), ['reconnecting', 'backfill', 'tick', 'live']);
   assert.ok(!lines.join(' ').includes('SECRET'));

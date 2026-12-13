@@ -10,6 +10,8 @@ export interface SessionChart {
   pushUpdate(update: Update): unknown;
   backfill(candles: readonly Candle[]): void;
   latestTime(): number | undefined;
+  /** Feeds the 1s arrival-time view. */
+  pushArrival?(price: number, atMs: number): void;
 }
 
 export interface SessionOptions {
@@ -92,6 +94,7 @@ export function createLiveSession({ chart, loadHistory, wait, now, onHistory }: 
     message(message: ServerMessage) {
       if (message.type === 'tick') {
         lastTickAt = now();
+        chart.pushArrival?.(message.price, message.at ?? now());
         if (held) held.push(message);
         else apply(message);
       } else if (message.type === 'recent') {

@@ -4,7 +4,7 @@ Live and historical **BTC/USD** prices as plain JSON, plus a live WebSocket.
 No API key or login is needed by the caller: the Twelve Data key stays on our server.
 
 - **Base URL:** wherever the server runs, for example `http://localhost:3000` (`npm start`) or `http://localhost:5173` (`npm run dev`).
-- **Times:** UTC, epoch **milliseconds**. The one exception is WebSocket `tick` messages, which use epoch **seconds**, as the feed does.
+- **Times:** UTC, epoch **milliseconds**. The one exception is the `time` field of WebSocket ticks, which is in epoch **seconds**, as the feed sends it. Ticks also carry `at`, in epoch ms.
 - **Candles:** `time` is the start of the bar, oldest first. There is no volume.
 - **Intervals:** `1min`, `5min`, `15min`, `1h`, `1day`. Bigger bars are built from the last 5000 one-minute bars (about 3.5 days), so `1day` has only 3 or 4 bars. A first bar that starts before the data does is left out.
 - **Symbols:** only `BTC/USD` for now. It is case-insensitive, and `BTC%2FUSD` works too.
@@ -131,9 +131,11 @@ Connect to `ws://<host>/ws` (or `wss://` on HTTPS). It only sends: messages you 
 | `type` | When | Example |
 |---|---|---|
 | `status` | on connect, on every change, and every 10 s as a keep-alive | `{"type":"status","state":"live"}` |
-| `recent` | once, right after connecting: the last 2 minutes of prices | `{"type":"recent","ticks":[{"time":1797163500,"price":47838.1}]}` |
-| `tick` | each live price (`time` in **seconds**) | `{"type":"tick","time":1797163560,"price":47840.14}` |
+| `recent` | once, right after connecting: the last 2 minutes of prices | `{"type":"recent","ticks":[{"time":1797163500,"price":47838.1,"at":1797163531207}]}` |
+| `tick` | each live price | `{"type":"tick","time":1797163560,"price":47840.14,"at":1797163574612}` |
 | `backfill` | after the server's feed came back: the bars it missed | `{"type":"backfill","candles":[{"time":1797163380000,"open":47815.01,"high":47830,"low":47815,"close":47823.39}]}` |
+
+In a tick, `time` is the feed's timestamp in epoch **seconds**, rounded to the minute by Twelve Data. `at` is when the price reached our server, in epoch **ms**; older servers may leave it out. The demo's **1s live** view is built from `at`: it shows arrival time at our server, not exchange time.
 
 `state` is `live`, `reconnecting` or `offline`. Live prices carry only minute-precision timestamps, so several ticks share one `time`. Treat the last one to arrive as the latest price.
 

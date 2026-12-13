@@ -109,8 +109,9 @@ export function createRelay({
         const { time, price } = message;
         recent.push({ at: Date.now(), time, price });
         recent = recent.filter((tick) => Date.now() - tick.at <= RECENT_MS);
-        if (held) held.push({ type: 'tick', time, price });
-        else send({ type: 'tick', time, price });
+        const at = Date.now();
+        if (held) held.push({ type: 'tick', time, price, at });
+        else send({ type: 'tick', time, price, at });
       }
     });
     // Error details are not logged: they could contain the address, which holds the key.
@@ -145,7 +146,7 @@ export function createRelay({
   browsers.on('connection', (browser) => {
     browser.on('error', () => browser.terminate());
     browser.send(JSON.stringify({ type: 'status', state } satisfies ServerMessage));
-    const ticks = recent.filter((tick) => Date.now() - tick.at <= RECENT_MS).map(({ time, price }) => ({ time, price }));
+    const ticks = recent.filter((tick) => Date.now() - tick.at <= RECENT_MS).map(({ time, price, at }) => ({ time, price, at }));
     browser.send(JSON.stringify({ type: 'recent', ticks } satisfies ServerMessage));
   });
 

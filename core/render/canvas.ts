@@ -1,6 +1,7 @@
 import { bucketStart, lowerBound } from '../model/series';
 import { createPriceScale, createTimeScale, priceRange, priceTicks, timeTicks } from '../scale/scale';
 import type { TrustEvent } from '../model/trust';
+import { lastPriceLine } from './lastPrice';
 import { LANE_OFFSET, MARKER_HALF, placeMarkers } from './markers';
 import { AXIS_BOTTOM, AXIS_RIGHT, type Frame, type Renderer } from './renderer';
 
@@ -18,9 +19,10 @@ const COLORS = {
 const FONT = '12px system-ui, sans-serif';
 
 const two = (n: number) => String(n).padStart(2, '0');
-const clock = (time: number) => {
+const clock = (time: number, seconds = false) => {
   const date = new Date(time);
-  return `${two(date.getUTCHours())}:${two(date.getUTCMinutes())}`;
+  const minutes = `${two(date.getUTCHours())}:${two(date.getUTCMinutes())}`;
+  return seconds ? `${minutes}:${two(date.getUTCSeconds())}` : minutes;
 };
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 
@@ -81,7 +83,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         c.textAlign = 'center';
         for (const value of times) {
           const midnight = value % 86_400_000 === 0;
-          const label = timeStep >= 86_400_000 || midnight ? day(value).slice(5) : clock(value);
+          const label = timeStep >= 86_400_000 || midnight ? day(value).slice(5) : clock(value, timeStep < 60_000);
           c.fillText(label, time.toX(value), plotHeight + 13);
         }
       }
@@ -115,14 +117,30 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         return;
       }
 
-      const label = (text: string, x: number, y: number) => {
+      const label = (text: string, x: number, y: number, background: string = COLORS.label, color: string = COLORS.bright) => {
         const boxWidth = c.measureText(text).width + 12;
-        c.fillStyle = COLORS.label;
+        c.fillStyle = background;
         c.fillRect(x, y - 10, boxWidth, 20);
-        c.fillStyle = COLORS.bright;
+        c.fillStyle = color;
         c.textAlign = 'left';
         c.fillText(text, x + 6, y);
       };
+
+      // Last-price line: dashed across the plot, with an arrow in the tag so colour is not the only clue.
+      const last = lastPriceLine(candles, price.toY, plotHeight, decimals);
+      if (last) {
+        const color = last.up ? COLORS.up : COLORS.down;
+        c.save();
+        c.strokeStyle = color;
+        c.lineWidth = 1;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.moveTo(0, snap(last.y) + 0.5 / ratio);
+        c.lineTo(plotWidth, snap(last.y) + 0.5 / ratio);
+        c.stroke();
+        c.restore();
+        label(last.text, plotWidth + 1, Math.min(Math.max(last.y, 10), plotHeight - 10), color, COLORS.background);
+      }
 
       // The OHLC readout follows the mouse, or shows the latest candle.
       let shownTime = candles[candles.length - 1].time;
@@ -133,7 +151,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
         vertical(x, 0, plotHeight);
         horizontal(pointer.y, 0, plotWidth);
         label(price.toPrice(pointer.y).toFixed(2), plotWidth + 1, pointer.y);
-        const text = `${day(shownTime)} ${clock(shownTime)} UTC`;
+        const text = `${day(shownTime)} ${clock(shownTime, intervalMs < 60_000)} UTC`;
         const half = (c.measureText(text).width + 12) / 2;
         label(text, Math.min(Math.max(0, x - half), plotWidth - half * 2), plotHeight + 13);
       }
@@ -141,7 +159,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer {
       const shown = candles[lowerBound(candles, shownTime)];
       c.textAlign = 'left';
       c.fillStyle = COLORS.bright;
-      const stamp = `${clock(shownTime)} UTC`;
+      const stamp = `${clock(shownTime, intervalMs < 60_000)} UTC`;
       if (shown && shown.time === shownTime) {
         const f = (n: number) => n.toFixed(2);
         c.fillText(`${stamp}   O ${f(shown.open)}   H ${f(shown.high)}   L ${f(shown.low)}   C ${f(shown.close)}`, 10, 16);

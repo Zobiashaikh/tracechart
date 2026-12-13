@@ -2,6 +2,7 @@ import { createChart } from '../core/api/chart';
 import { backoffDelay } from '../core/live/backoff';
 import { createReplay, type Fault } from '../core/live/replay';
 import { createLiveSession } from '../core/live/session';
+import { ARRIVAL_MS, ARRIVAL_NOTE } from '../core/model/arrival';
 import { TIMEFRAMES } from '../core/model/combine';
 import type { CandleResponse } from '../server/candles';
 
@@ -28,11 +29,23 @@ const session = createLiveSession({
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: Date.now,
   onHistory(error) {
-    if (mode === 'live') statusLine.textContent = error ? `Could not load history: ${error}` : 'BTC/USD, times in UTC';
+    if (mode === 'live') {
+      historyError = error;
+      showStatus();
+    }
   },
 });
 
 let mode: 'live' | 'replay' = 'live';
+let historyError: string | null = null;
+let activeInterval = TIMEFRAMES['1m'] as number;
+
+/** The live status line; the 1s view always says how it is built. */
+function showStatus() {
+  if (mode !== 'live') return;
+  if (activeInterval === ARRIVAL_MS) statusLine.textContent = ARRIVAL_NOTE;
+  else statusLine.textContent = historyError ? `Could not load history: ${historyError}` : 'BTC/USD, times in UTC';
+}
 let socket: WebSocket | null = null;
 let attempt = 0;
 let retry: number | undefined;
@@ -90,6 +103,8 @@ async function startReplay() {
   const token = ++replayToken;
   closeLive(); // live paused: nothing is sent to or read from /ws while replaying
   session.stop();
+  if (activeInterval === ARRIVAL_MS) selectTimeframe(TIMEFRAMES['1m']); // 1s needs live arrivals
+  arrivalButton.disabled = true;
   document.body.classList.add('replaying');
   replayButton.textContent = 'Exit replay';
   statusLine.textContent = 'Loading the last 120 candles...';
@@ -123,6 +138,7 @@ function exitReplay() {
   chart.setHistory([]); // drop every simulated candle and event
   document.body.classList.remove('replaying');
   replayButton.textContent = 'Replay';
+  arrivalButton.disabled = false;
   statusLine.textContent = 'Reconnecting to live data...';
   attempt = 0;
   connect(); // resubscribes; history is loaded again before live prices are applied
@@ -144,16 +160,27 @@ const ticker = window.setInterval(() => {
 }, 1000);
 
 const buttons = element('#timeframes');
-for (const [name, intervalMs] of Object.entries(TIMEFRAMES)) {
+const timeframeButtons = new Map<number, HTMLButtonElement>();
+function selectTimeframe(intervalMs: number) {
+  activeInterval = intervalMs;
+  for (const [interval, button] of timeframeButtons) button.setAttribute('aria-pressed', String(interval === intervalMs));
+  chart.setTimeframe(intervalMs);
+  showStatus();
+}
+for (const [name, intervalMs] of [['1s live', ARRIVAL_MS], ...Object.entries(TIMEFRAMES)] as [string, number][]) {
   const button = document.createElement('button');
+  button.type = 'button';
   button.textContent = name;
-  button.setAttribute('aria-pressed', String(name === '1m'));
-  button.onclick = () => {
-    for (const other of buttons.children) other.setAttribute('aria-pressed', String(other === button));
-    chart.setTimeframe(intervalMs);
-  };
+  if (intervalMs === ARRIVAL_MS) {
+    button.className = 'arrival';
+    button.title = ARRIVAL_NOTE;
+  }
+  button.onclick = () => selectTimeframe(intervalMs);
+  timeframeButtons.set(intervalMs, button);
   buttons.appendChild(button);
 }
+const arrivalButton = timeframeButtons.get(ARRIVAL_MS)!;
+selectTimeframe(TIMEFRAMES['1m']);
 
 connect();
 showBadge();

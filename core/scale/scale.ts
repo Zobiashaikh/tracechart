@@ -72,7 +72,8 @@ export function priceTicks(min: number, max: number, count: number): { ticks: nu
 const M = 60_000;
 const H = 60 * M;
 const D = 24 * H;
-const TIME_STEPS = [M, 2 * M, 5 * M, 10 * M, 15 * M, 30 * M, H, 2 * H, 4 * H, 6 * H, 12 * H, D, 2 * D, 7 * D, 14 * D, 30 * D, 90 * D, 365 * D];
+const S = 1000;
+const TIME_STEPS = [S, 2 * S, 5 * S, 10 * S, 15 * S, 30 * S, M, 2 * M, 5 * M, 10 * M, 15 * M, 30 * M, H, 2 * H, 4 * H, 6 * H, 12 * H, D, 2 * D, 7 * D, 14 * D, 30 * D, 90 * D, 365 * D];
 
 export function timeTicks(from: number, to: number, count: number): { ticks: number[]; step: number } {
   const rough = (to - from) / Math.max(1, count);

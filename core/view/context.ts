@@ -8,6 +8,8 @@ export interface ContextMeta {
   intervalMs: number;
   connectionState: string;
   generatedAt: number;
+  /** A caveat to add as a "note" field. */
+  note?: string;
   /** Bars used when no window is given. */
   defaultBars?: number;
   quality?: {
@@ -40,6 +42,8 @@ export interface ChartContext {
   connection: { state: string };
   generatedAt: number;
   summary: string;
+  /** Only for views that need a caveat, such as the 1s arrival-time view. */
+  note?: string;
 }
 
 /** Rounds away floating-point noise so the same data always gives the same JSON. */
@@ -137,6 +141,7 @@ export function getContext(
     connection: { state: meta.connectionState },
     generatedAt: meta.generatedAt,
     summary,
+    ...(meta.note ? { note: meta.note } : {}),
   };
 }
 
